@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.arwora.feature.system.connect.model.DiscoveredNearbyPeer
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
+import com.arwora.ui.components.PeerScanShimmerSkeleton
 import com.arwora.utils.SoundEffectManager
 
 /**
@@ -120,7 +121,9 @@ fun NearbyDevicesRadarCard(
                 )
             }
 
-            if (nearbyPeers.isNotEmpty()) {
+            if (nearbyPeers.isEmpty() && isScanning && isHubOnline) {
+                PeerScanShimmerSkeleton(count = 2, useInnerTileStyle = true)
+            } else if (nearbyPeers.isNotEmpty()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.testTag("connect_nearby_list")
@@ -129,7 +132,7 @@ fun NearbyDevicesRadarCard(
                         val isConnecting = connectingPeerIds.contains(peer.deviceId)
                         Surface(
                             shape = ArworaDesignTokens.InnerTileShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f),
+                            color = ArworaDesignTokens.innerTileContainerColor(),
                             border = ArworaDesignTokens.innerTileBorder(),
                             modifier = Modifier
                                 .fillMaxWidth()

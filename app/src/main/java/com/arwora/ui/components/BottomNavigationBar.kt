@@ -1,7 +1,9 @@
 package com.arwora.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -9,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,8 +106,8 @@ fun CustomBottomNavigationBar(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             shape = RoundedCornerShape(24.dp),
-            color = if (isDarkTheme) Color(0xE615151C) else Color(0xEEFFFFFF),
-            border = BorderStroke(1.dp, if (isDarkTheme) Color(0x2EFFFFFF) else Color(0x50E2E8F0)),
+            color = if (isDarkTheme) Color(0xE61A1920) else Color(0xEEFFFFFF),
+            border = BorderStroke(1.dp, if (isDarkTheme) Color(0xFF2A2833) else Color(0x50E2E8F0)),
             shadowElevation = if (isDarkTheme) 2.dp else 6.dp
         ) {
             Row(
@@ -160,6 +163,15 @@ fun CustomBottomNavigationBar(
                         label = "nav_pill_scale"
                     )
                     val itemInteractionSource = remember { MutableInteractionSource() }
+                    val isPressed by itemInteractionSource.collectIsPressedAsState()
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.92f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "nav_press_scale"
+                    )
 
                     Column(
                         modifier = Modifier
@@ -184,8 +196,9 @@ fun CustomBottomNavigationBar(
                             modifier = Modifier
                                 .size(width = 56.dp, height = 30.dp)
                                 .graphicsLayer {
-                                    scaleX = pillScale
-                                    scaleY = pillScale
+                                    val combinedScale = pillScale * pressScale
+                                    scaleX = combinedScale
+                                    scaleY = combinedScale
                                 }
                                 .clip(pillShape)
                                 .background(pillBgColor, pillShape)

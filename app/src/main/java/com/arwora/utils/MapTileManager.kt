@@ -1,6 +1,7 @@
 package com.arwora.utils
 
 import android.content.Context
+import com.arwora.BuildConfig
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
@@ -11,7 +12,8 @@ import java.io.File
 
 /**
  * Reliable High-Definition Map Tile Provider Manager for OSMDroid.
- * Supplies working tile sources for Satellite Hybrid, Esri Imagery, Carto Dark, and Terrain.
+ * Supplies keyless tile sources for Satellite Hybrid, Esri Imagery, Esri Dark Gray Canvas,
+ * OpenTopoMap Terrain, and Standard OSM without restricted API-key watermarks.
  */
 object MapTileManager {
 
@@ -64,20 +66,55 @@ object MapTileManager {
     }
 
     /**
-     * Carto Dark Night Mode
+     * Keyless Esri World Dark Gray Base (replaces CARTO dark_all which now renders
+     * "API Key Required" watermarks on anonymous tile requests).
+     * Uses distinct cache source name "EsriDarkGrayBase" so stale cached watermark tiles are bypassed.
      */
-    val CartoDarkTileSource: ITileSource = XYTileSource(
-        "CartoDBDark",
+    val DarkBaseTileSource: ITileSource = object : OnlineTileSourceBase(
+        "EsriDarkGrayBase",
         1,
-        20,
+        16,
         256,
-        ".png",
+        "",
         arrayOf(
-            "https://a.basemaps.cartocdn.com/dark_all/",
-            "https://b.basemaps.cartocdn.com/dark_all/",
-            "https://c.basemaps.cartocdn.com/dark_all/"
+            "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/",
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/"
         )
-    )
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            val zoom = MapTileIndex.getZoom(pMapTileIndex)
+            val x = MapTileIndex.getX(pMapTileIndex)
+            val y = MapTileIndex.getY(pMapTileIndex)
+            return "$baseUrl$zoom/$y/$x"
+        }
+    }
+
+    /**
+     * Keyless Esri World Dark Gray Reference labels overlay (cities, borders, roads).
+     */
+    val DarkReferenceTileSource: ITileSource = object : OnlineTileSourceBase(
+        "EsriDarkGrayReference",
+        1,
+        16,
+        256,
+        "",
+        arrayOf(
+            "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/",
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/"
+        )
+    ) {
+        override fun getTileURLString(pMapTileIndex: Long): String {
+            val zoom = MapTileIndex.getZoom(pMapTileIndex)
+            val x = MapTileIndex.getX(pMapTileIndex)
+            val y = MapTileIndex.getY(pMapTileIndex)
+            return "$baseUrl$zoom/$y/$x"
+        }
+    }
+
+    /**
+     * Backwards-compatible dark tile source property used by Weather Hub and Fake GPS Dark mode.
+     */
+    val CartoDarkTileSource: ITileSource = DarkBaseTileSource
 
     /**
      * OpenTopoMap Topographic Terrain
@@ -103,7 +140,7 @@ object MapTileManager {
     fun configureOsmdroid(context: Context) {
         try {
             Configuration.getInstance().apply {
-                userAgentValue = context.packageName
+                userAgentValue = "${context.packageName}/${BuildConfig.VERSION_NAME}"
                 val basePath = File(context.cacheDir, "osmdroid")
                 osmdroidBasePath = basePath
                 osmdroidTileCache = File(basePath, "tiles")

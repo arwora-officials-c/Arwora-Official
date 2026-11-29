@@ -22,6 +22,7 @@ import com.arwora.receiver.UninstallReceiver
 import com.arwora.utils.AppLockerManager
 import com.arwora.utils.AutoScrollMode
 import com.arwora.utils.AutoVideoScrollManager
+import com.arwora.utils.UiInspectorManager
 import com.arwora.utils.VideoCompletionDetector
 import com.arwora.utils.VideoProgressSnapshot
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ data class SwipeCoordinates(
  *    Device Admin tamper interception, and PackageInstaller / Play Store install blocking.
  * 2. Auto Video Scroll Engine: short-video feed detection, playback completion inspection,
  *    and automated vertical swipe gesture dispatching.
+ * 3. UI & Activity Inspector: real-time active Activity tracking and tapped UI element extraction.
  */
 class ArworaCoreAccessibilityService : AccessibilityService() {
 
@@ -86,6 +88,9 @@ class ArworaCoreAccessibilityService : AccessibilityService() {
     @Volatile
     private var lastObservedWindowPackage: String? = null
 
+    @Volatile
+    private var lastLayoutBoundsRefreshMs: Long = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -104,6 +109,84 @@ class ArworaCoreAccessibilityService : AccessibilityService() {
 
         // Duty 2: Auto Video Scroll platform recognition and playback completion inspection
         handleAutoScrollEvent(event)
+
+        // Duty 3: UI & Activity Inspector foreground activity & clicked element inspection
+        handleUiInspectorEvent(event)
+    }
+
+    private fun handleUiInspectorEvent(event: AccessibilityEvent) {
+        if (!UiInspectorManager.isServiceActive.value) return
+        val density = resources.displayMetrics.density
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                UiInspectorManager.onWindowStateChanged(
+                    context = applicationContext,
+                    packageName = event.packageName?.toString(),
+                    className = event.className?.toString()
+                )
+                if (UiInspectorManager.isLayoutBoundsEnabled.value) {
+                    refreshLayoutBoundsNow()
+                }
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                if (UiInspectorManager.isLayoutBoundsEnabled.value) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastLayoutBoundsRefreshMs >= INSPECTOR_BOUNDS_THROTTLE_MS) {
+                        lastLayoutBoundsRefreshMs = now
+                        refreshLayoutBoundsNow()
+                    }
+                }
+            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                UiInspectorManager.onViewClicked(event, density = density)
+            }
+        }
+    }
+
+    fun inspectNodeAtPoint(screenX: Int, screenY: Int) {
+        if (!UiInspectorManager.isServiceActive.value) return
+        val density = resources.displayMetrics.density
+        val root = obtainInspectableRootNode() ?: return
+        try {
+            UiInspectorManager.inspectPointInTree(
+                root = root,
+                screenX = screenX,
+                screenY = screenY,
+                density = density
+            )
+        } finally {
+            recycleSafely(root)
+        }
+    }
+
+    fun refreshLayoutBoundsNow() {
+        if (!UiInspectorManager.isServiceActive.value || !UiInspectorManager.isLayoutBoundsEnabled.value) {
+            return
+        }
+        val root = obtainInspectableRootNode() ?: return
+        try {
+            UiInspectorManager.updateLayoutBoundsFromTree(root)
+        } finally {
+            recycleSafely(root)
+        }
+    }
+
+    private fun obtainInspectableRootNode(): AccessibilityNodeInfo? {
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        if (active != null) return active
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            val candidates = runCatching { windows }.getOrNull().orEmpty()
+            for (win in candidates) {
+                val root = runCatching { win.root }.getOrNull() ?: continue
+                val pkg = root.packageName?.toString()
+                if (pkg != packageName) {
+                    return root
+                }
+                recycleSafely(root)
+            }
+        }
+        return null
     }
 
     private fun handleAppProtectionEvent(event: AccessibilityEvent) {
@@ -672,6 +755,7 @@ class ArworaCoreAccessibilityService : AccessibilityService() {
         private const val COMPLETION_COOLDOWN_MS = 2_500L
         private const val EVENT_INSPECT_THROTTLE_MS = 350L
         private const val COMPLETION_POLL_INTERVAL_MS = 500L
+        private const val INSPECTOR_BOUNDS_THROTTLE_MS = 220L
 
         private val INSTALLER_PACKAGES = setOf(
             "com.android.packageinstaller",

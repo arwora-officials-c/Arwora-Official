@@ -42,7 +42,7 @@ object DnsSecureSettingsHelper {
         }
     }
 
-    fun isAdbAvailable(): Boolean = AdbShellExecutor.isPrivilegedShellReady()
+    fun isAdbAvailable(): Boolean = PrivilegedShellExecutor.isPrivilegedShellReady()
 
     /**
      * Checks if the app has WRITE_SECURE_SETTINGS permission natively.
@@ -93,12 +93,12 @@ object DnsSecureSettingsHelper {
             }
         }
 
-        // 2. Dual-Engine Privilege Bridge (Shizuku or Native Wireless ADB)
-        AdbShellExecutor.init(context)
-        if (AdbShellExecutor.isPrivilegedShellReady(context)) {
-            val modeSuccess = AdbShellExecutor.executeBlocking("settings put global private_dns_mode $mode", context = context).success
+        // 2. Unified Privilege Bridge (Shizuku Priority 1 or Native Wireless ADB Priority 2)
+        PrivilegedShellExecutor.init(context)
+        if (PrivilegedShellExecutor.isPrivilegedShellReady(context)) {
+            val modeSuccess = PrivilegedShellExecutor.executeBlocking("settings put global private_dns_mode $mode", context = context).success
             val specifierSuccess = if (mode == "hostname" && specifier != null) {
-                AdbShellExecutor.executeBlocking("settings put global private_dns_specifier $specifier", context = context).success
+                PrivilegedShellExecutor.executeBlocking("settings put global private_dns_specifier $specifier", context = context).success
             } else {
                 true
             }

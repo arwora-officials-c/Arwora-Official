@@ -42,8 +42,9 @@ import com.arwora.feature.system.apps.revert.RevertSheet
 import com.arwora.ui.components.ArworaAnimatedSwitch
 import com.arwora.ui.navigation.Screen
 import com.arwora.ui.screens.SystemFeatureCard
-import com.arwora.utils.AdbShellExecutor
 import com.arwora.utils.NativeAdbManager
+import com.arwora.utils.PrivilegeEngine
+import com.arwora.utils.PrivilegedShellExecutor
 import com.arwora.utils.SoundEffectManager
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -85,7 +86,7 @@ fun AppManagerCard(
     var selectedFilter by remember { mutableStateOf(AppFilter.ALL) }
 
     val nativeAdbConnected by NativeAdbManager.isConnected.collectAsStateWithLifecycle()
-    val activePrivilegeEngine by AdbShellExecutor.activeEngine.collectAsStateWithLifecycle()
+    val activePrivilegeEngine by PrivilegedShellExecutor.activeEngine.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(nativeAdbConnected, activePrivilegeEngine) {
@@ -182,7 +183,9 @@ fun AppManagerCard(
                         Column {
                             Text(
                                 text = when (capability) {
-                                    AppManagerCapability.WIRELESS_ADB -> "Privilege: Wireless ADB Active"
+                                    AppManagerCapability.WIRELESS_ADB ->
+                                        if (activePrivilegeEngine == PrivilegeEngine.SHIZUKU) "Privilege: Connected via Shizuku"
+                                        else "Privilege: Connected via Wireless ADB"
                                     AppManagerCapability.DEVICE_OWNER -> "Privilege: Device Owner"
                                     AppManagerCapability.NONE -> "Privilege: Standard Mode"
                                 },
@@ -191,9 +194,11 @@ fun AppManagerCard(
                             )
                             Text(
                                 text = when (capability) {
-                                    AppManagerCapability.WIRELESS_ADB -> "Silent app enable/disable via PM shell"
+                                    AppManagerCapability.WIRELESS_ADB ->
+                                        if (activePrivilegeEngine == PrivilegeEngine.SHIZUKU) "Silent app enable/disable via Shizuku PM shell"
+                                        else "Silent app enable/disable via PM shell"
                                     AppManagerCapability.DEVICE_OWNER -> "Direct policy hide/unhide control"
-                                    AppManagerCapability.NONE -> "Requires Wireless ADB or Device Owner to toggle"
+                                    AppManagerCapability.NONE -> "Requires Shizuku, Wireless ADB, or Device Owner to toggle"
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

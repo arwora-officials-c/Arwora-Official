@@ -63,14 +63,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.arwora.service.MockLocationService
+import com.arwora.service.UiInspectorService
 import com.arwora.ui.AppManagerViewModel
 import com.arwora.ui.navigation.Screen
+import com.arwora.ui.components.AccessibilityGuidanceDialog
 import com.arwora.ui.components.AdbPairingBottomSheet
 import com.arwora.ui.components.AdbPairingSheetTab
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaMotionTokens
 import com.arwora.ui.components.ArworaTonalIconBadge
 import com.arwora.ui.components.FakeDeviceDialog
+import com.arwora.ui.components.OverlayPermissionGuidanceDialog
 import com.arwora.feature.system.shell.ShellCommandCard
 import com.arwora.feature.system.shell.ShellCommandViewModel
 import com.arwora.feature.system.htmltoapk.HtmlToApkBottomSheet
@@ -161,14 +164,14 @@ fun SystemDashboardScreen(
     val isUsbDebuggingEnabled by NativeAdbManager.isUsbDebuggingEnabled.collectAsStateWithLifecycle()
     val isWirelessOnlyEnabled by NativeAdbManager.isWirelessOnlyEnabled.collectAsStateWithLifecycle()
     val isSessionForgotten by NativeAdbManager.isSessionForgotten.collectAsStateWithLifecycle()
-    val activePrivilegeEngine by AdbShellExecutor.activeEngine.collectAsStateWithLifecycle()
+    val activePrivilegeEngine by com.arwora.utils.PrivilegedShellExecutor.activeEngine.collectAsStateWithLifecycle()
     val shizukuUiStatus by ShizukuBridgeManager.connectionStatus.collectAsStateWithLifecycle()
     val shizukuBinderAlive by ShizukuBridge.isBinderAlive.collectAsStateWithLifecycle()
     val shizukuPermissionGranted by ShizukuBridge.isPermissionGranted.collectAsStateWithLifecycle()
     val shizukuShouldShowRationale by ShizukuBridge.shouldShowRationale.collectAsStateWithLifecycle()
     val isPrivilegeReady = isAdbConnected ||
         (shizukuBinderAlive && shizukuPermissionGranted) ||
-        activePrivilegeEngine != PrivilegeEngine.NONE
+        (activePrivilegeEngine == PrivilegeEngine.SHIZUKU || activePrivilegeEngine == PrivilegeEngine.WIRELESS_ADB)
     var showPrivilegeEngineDialog by remember { mutableStateOf(false) }
     val pendingWifiTrustPrompt by NativeAdbManager.pendingWifiTrustPrompt.collectAsStateWithLifecycle()
     val hasNotificationAccess by WirelessPairingManager.notificationAccessGranted.collectAsStateWithLifecycle()
@@ -197,6 +200,19 @@ fun SystemDashboardScreen(
     var currentPresetName by remember { mutableStateOf("Custom Coordinate") }
     var showMockHelpDialog by remember { mutableStateOf(false) }
 
+    // UI & Activity Inspector State
+    val isUiInspectorActive by UiInspectorManager.isServiceActive.collectAsStateWithLifecycle()
+    val uiInspectorHistory by UiInspectorManager.recentHistory.collectAsStateWithLifecycle()
+    val isUiInspectorHistoryVisible by UiInspectorManager.isHistorySheetVisible.collectAsStateWithLifecycle()
+    var hasInspectorOverlayPermission by remember {
+        mutableStateOf(UiInspectorManager.canDrawOverlays(context))
+    }
+    var hasInspectorAccessibilityPermission by remember {
+        mutableStateOf(UiInspectorManager.isAccessibilityEnabled(context))
+    }
+    var showUiInspectorOverlayDialog by remember { mutableStateOf(false) }
+    var showUiInspectorAccessibilityDialog by remember { mutableStateOf(false) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
 
     fun checkNotificationPermissionStatus() {
@@ -209,6 +225,8 @@ fun SystemDashboardScreen(
             NativeAdbManager.refreshConnectionStatus(context)
             ShizukuBridgeManager.checkShizukuStatus(context)
             AdbShellExecutor.refreshEngineStatus(context)
+            hasInspectorOverlayPermission = UiInspectorManager.canDrawOverlays(context)
+            hasInspectorAccessibilityPermission = UiInspectorManager.isAccessibilityEnabled(context)
             val (scale, dns) = withContext(Dispatchers.IO) {
                 AnimationTweakManager.getCurrentAnimationScale(context) to
                     DnsManager.getSelectedDns(context)
@@ -1376,10 +1394,76 @@ fun SystemDashboardScreen(
                 }
             }
 
+            // UI & ACTIVITY INSPECTOR FLOATING TOOL CARD
+            item {
+                DashboardStaggeredItem(
+                    index = 31,
+                    triggerAnimation = canPlayCardEntrance,
+                    isInitialLoadBurst = isInitialStaggerWindowActive
+                ) {
+                    UiInspectorDashboardCard(
+                        isServiceActive = isUiInspectorActive,
+                        hasOverlayPermission = hasInspectorOverlayPermission,
+                        hasAccessibilityPermission = hasInspectorAccessibilityPermission,
+                        historyCount = uiInspectorHistory.size,
+                        onOpenHistory = {
+                            SoundEffectManager.playClick()
+                            UiInspectorManager.setHistorySheetVisible(true)
+                        },
+                        onToggleInspector = { enable ->
+                            SoundEffectManager.playClick()
+                            if (enable) {
+                                val overlayGranted = UiInspectorManager.canDrawOverlays(context)
+                                val accessibilityGranted = UiInspectorManager.isAccessibilityEnabled(context)
+                                hasInspectorOverlayPermission = overlayGranted
+                                hasInspectorAccessibilityPermission = accessibilityGranted
+                                when {
+                                    !overlayGranted -> showUiInspectorOverlayDialog = true
+                                    !accessibilityGranted -> showUiInspectorAccessibilityDialog = true
+                                    else -> UiInspectorService.start(context)
+                                }
+                            } else {
+                                UiInspectorService.stop(context)
+                                UiInspectorManager.setServiceActive(false)
+                            }
+                        }
+                    )
+                }
+            }
+
             item {
                 Spacer(modifier = Modifier.height(96.dp))
             }
         }
+    }
+
+    UiInspectorHistorySheet(
+        visible = isUiInspectorHistoryVisible,
+        history = uiInspectorHistory,
+        onDismiss = { UiInspectorManager.setHistorySheetVisible(false) }
+    )
+
+    if (showUiInspectorOverlayDialog) {
+        OverlayPermissionGuidanceDialog(
+            isGranted = hasInspectorOverlayPermission,
+            onDismiss = {
+                showUiInspectorOverlayDialog = false
+                hasInspectorOverlayPermission = UiInspectorManager.canDrawOverlays(context)
+            }
+        )
+    }
+
+    if (showUiInspectorAccessibilityDialog) {
+        AccessibilityGuidanceDialog(
+            title = "Arwora Core Accessibility Required",
+            description = "UI & Activity Inspector uses Arwora Core Service to capture the active Activity name and clicked UI element text or view ID in real time.",
+            serviceName = "Arwora Core Service",
+            isEnabled = hasInspectorAccessibilityPermission,
+            onDismiss = {
+                showUiInspectorAccessibilityDialog = false
+                hasInspectorAccessibilityPermission = UiInspectorManager.isAccessibilityEnabled(context)
+            }
+        )
     }
 
     if (showMockHelpDialog) {
@@ -1565,7 +1649,15 @@ fun SystemDashboardScreen(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Active Engine:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(activePrivilegeEngine.statusBadgeLabel, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (activePrivilegeEngine == PrivilegeEngine.SHIZUKU) {
+                                        activePrivilegeEngine.connectedStatusLabel
+                                    } else {
+                                        activePrivilegeEngine.statusBadgeLabel
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Shizuku Daemon:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2431,11 +2523,13 @@ internal fun PrivilegeEngineBridgeCard(
     val badgeColor = when (engine) {
         PrivilegeEngine.SHIZUKU,
         PrivilegeEngine.WIRELESS_ADB -> Color(0xFF10B981)
+        PrivilegeEngine.STANDARD_SHELL -> Color(0xFFF59E0B)
         PrivilegeEngine.NONE -> Color(0xFFDC2626)
     }
     val subtitleText = when (engine) {
-        PrivilegeEngine.SHIZUKU -> "Priority 1: Shizuku RISH active • Auto fallback ready"
-        PrivilegeEngine.WIRELESS_ADB -> "Priority 2: Native Wireless ADB connected"
+        PrivilegeEngine.SHIZUKU -> "Priority 1: Connected via Shizuku • Full shell parity active"
+        PrivilegeEngine.WIRELESS_ADB -> "Priority 2: Connected via Wireless ADB"
+        PrivilegeEngine.STANDARD_SHELL -> "Priority 3: Standard unprivileged shell active"
         PrivilegeEngine.NONE -> "Tap to authorize Shizuku or connect Wireless ADB"
     }
 

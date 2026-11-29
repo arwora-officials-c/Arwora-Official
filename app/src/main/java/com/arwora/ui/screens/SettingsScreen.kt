@@ -60,6 +60,7 @@ import com.arwora.ui.components.ArworaAnimatedSwitch
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.navigation.Screen
 import com.arwora.utils.AdbShellExecutor
+import com.arwora.utils.PrivilegedShellExecutor
 import com.arwora.utils.AppPermissionsHelper
 import com.arwora.utils.ManagedAppPermission
 import com.arwora.utils.ManagedPermissionCategory
@@ -120,7 +121,8 @@ fun SettingsScreen(navController: NavController, viewModel: MainViewModel) {
     var isBulkPermissionBusy by remember { mutableStateOf(false) }
     var showRevokeAllConfirmDialog by remember { mutableStateOf(false) }
     var remainingSpecialPermissionsDialogList by remember { mutableStateOf<List<ManagedAppPermission>>(emptyList()) }
-    val activePrivilegeEngine by AdbShellExecutor.activeEngine.collectAsStateWithLifecycle()
+    val activePrivilegeEngine by PrivilegedShellExecutor.activeEngine.collectAsStateWithLifecycle()
+    val connectedPrivilegeStatusText by PrivilegedShellExecutor.connectedStatusText.collectAsStateWithLifecycle()
     val shizukuBinderAlive by ShizukuBridge.isBinderAlive.collectAsStateWithLifecycle()
     val shizukuPermissionGranted by ShizukuBridge.isPermissionGranted.collectAsStateWithLifecycle()
 
@@ -637,7 +639,7 @@ fun SettingsScreen(navController: NavController, viewModel: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val presets = listOf(
-                            Pair("Purple", 0xFF6C63FFL),
+                            Pair("Purple", 0xFF8B5CF6L),
                             Pair("Blue", 0xFF1E88E5L),
                             Pair("Emerald", 0xFF00C853L),
                             Pair("Crimson", 0xFFD50000L),
@@ -892,6 +894,7 @@ fun SettingsScreen(navController: NavController, viewModel: MainViewModel) {
                         val engineBadgeColor = when (activePrivilegeEngine) {
                             PrivilegeEngine.SHIZUKU,
                             PrivilegeEngine.WIRELESS_ADB -> Color(0xFF10B981)
+                            PrivilegeEngine.STANDARD_SHELL -> Color(0xFFF59E0B)
                             PrivilegeEngine.NONE -> Color(0xFFDC2626)
                         }
                         Surface(
@@ -902,19 +905,19 @@ fun SettingsScreen(navController: NavController, viewModel: MainViewModel) {
                                 .testTag("settings_privilege_engine_row")
                                 .clickable {
                                     com.arwora.utils.SoundEffectManager.playClick()
-                                    val binderAlive = shizukuBinderAlive || AdbShellExecutor.isShizukuRunning()
-                                    val permGranted = shizukuPermissionGranted || AdbShellExecutor.hasShizukuPermission()
+                                    val binderAlive = shizukuBinderAlive || PrivilegedShellExecutor.isShizukuRunning()
+                                    val permGranted = shizukuPermissionGranted || PrivilegedShellExecutor.hasShizukuPermission()
                                     if (binderAlive && permGranted) {
-                                        AdbShellExecutor.refreshEngineStatus(context)
+                                        PrivilegedShellExecutor.refreshEngineStatus(context)
                                         Toast.makeText(
                                             context,
-                                            "Shizuku RISH is active and authorized",
+                                            "Connected via Shizuku (RISH active & authorized)",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     } else if (binderAlive) {
-                                        ShizukuBridge.requestPermission(ShizukuBridge.REQUEST_CODE)
-                                    } else if (ShizukuBridge.isShizukuInstalled(context)) {
-                                        AdbShellExecutor.openOrInstallShizuku(context)
+                                        PrivilegedShellExecutor.requestShizukuPermission(ShizukuBridge.REQUEST_CODE)
+                                    } else if (PrivilegedShellExecutor.isShizukuInstalled(context)) {
+                                        PrivilegedShellExecutor.openOrInstallShizuku(context)
                                     } else {
                                         AppPermissionsHelper.openPermissionSettings(
                                             context,
@@ -942,8 +945,9 @@ fun SettingsScreen(navController: NavController, viewModel: MainViewModel) {
                                     )
                                     Text(
                                         text = when (activePrivilegeEngine) {
-                                            PrivilegeEngine.SHIZUKU -> "Prioritizing Shizuku RISH for 1-click grants"
-                                            PrivilegeEngine.WIRELESS_ADB -> "Routing via active Wireless ADB session"
+                                            PrivilegeEngine.SHIZUKU -> "$connectedPrivilegeStatusText • Prioritizing Shizuku RISH for 1-click grants"
+                                            PrivilegeEngine.WIRELESS_ADB -> "$connectedPrivilegeStatusText • Routing via active Wireless ADB session"
+                                            PrivilegeEngine.STANDARD_SHELL -> "$connectedPrivilegeStatusText • Basic shell fallback active"
                                             PrivilegeEngine.NONE -> "Authorize Shizuku or connect Wireless ADB for zero-prompt toggles"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -959,7 +963,11 @@ fun SettingsScreen(navController: NavController, viewModel: MainViewModel) {
                                     modifier = Modifier.testTag("settings_privilege_engine_badge")
                                 ) {
                                     Text(
-                                        text = activePrivilegeEngine.statusBadgeLabel,
+                                        text = if (activePrivilegeEngine == PrivilegeEngine.SHIZUKU) {
+                                            PrivilegedShellExecutor.SHIZUKU_CONNECTED_LABEL
+                                        } else {
+                                            activePrivilegeEngine.statusBadgeLabel
+                                        },
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = engineBadgeColor,
@@ -2040,7 +2048,7 @@ fun ColorWheelPickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val quickPresets = listOf(
-                        Pair("Purple", 0xFF6C63FFL),
+                        Pair("Purple", 0xFF8B5CF6L),
                         Pair("Blue", 0xFF1E88E5L),
                         Pair("Emerald", 0xFF00C853L),
                         Pair("Crimson", 0xFFD50000L),

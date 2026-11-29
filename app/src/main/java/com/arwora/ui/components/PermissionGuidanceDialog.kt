@@ -405,3 +405,92 @@ fun BatteryOptimizationGuidanceDialog(
         }
     )
 }
+
+@Composable
+fun OverlayPermissionGuidanceDialog(
+    title: String = "Overlay Permission Required",
+    description: String = "UI & Activity Inspector needs 'Display over other apps' permission to float above active applications.",
+    isGranted: Boolean = false,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val statusAccent = if (isGranted) Color(0xFF10B981) else Color(0xFFF59E0B)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = if (isGranted) Icons.Default.CheckCircle else Icons.Default.Layers,
+                contentDescription = null,
+                tint = if (isGranted) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    shape = ArworaDesignTokens.PillShape,
+                    color = statusAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.38f)),
+                    modifier = Modifier.testTag("overlay_dialog_status_pill")
+                ) {
+                    Text(
+                        text = if (isGranted) "Overlay Ready" else "Permission Required",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Locate 'Arwora Hyper Toolkit' in the system list and turn on 'Allow display over other apps'.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    runCatching {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        ).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        context.startActivity(intent)
+                    }.onFailure {
+                        Toast.makeText(context, "Could not open Overlay settings", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.testTag("overlay_open_settings_btn")
+            ) {
+                Text("Allow Overlay", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isGranted) "Done" else "Cancel")
+            }
+        }
+    )
+}

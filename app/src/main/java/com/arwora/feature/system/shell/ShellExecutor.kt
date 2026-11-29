@@ -3,9 +3,9 @@ package com.arwora.feature.system.shell
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.arwora.utils.AdbShellExecutor
 import com.arwora.utils.NativeAdbManager
 import com.arwora.utils.PrivilegeEngine
+import com.arwora.utils.PrivilegedShellExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,9 +17,9 @@ object ShellExecutor {
      */
     fun checkAdbStatus(context: Context): ShellStatus {
         return try {
-            val engine = AdbShellExecutor.refreshEngineStatus(context)
+            val engine = PrivilegedShellExecutor.refreshEngineStatus(context)
             when {
-                engine != PrivilegeEngine.NONE -> ShellStatus.READY
+                engine == PrivilegeEngine.SHIZUKU || engine == PrivilegeEngine.WIRELESS_ADB -> ShellStatus.READY
                 !NativeAdbManager.isWifiConnected(context) -> ShellStatus.WIFI_REQUIRED
                 else -> ShellStatus.ADB_REQUIRED
             }
@@ -30,7 +30,7 @@ object ShellExecutor {
     }
 
     fun getActiveEngineLabel(context: Context): String {
-        return AdbShellExecutor.getEngineStatusBadge(context)
+        return PrivilegedShellExecutor.getEngineStatusBadge(context)
     }
 
     /**
@@ -38,7 +38,7 @@ object ShellExecutor {
      */
     suspend fun connectAdb(context: Context): Pair<Boolean, String> {
         val result = NativeAdbManager.connectAutomatically(context)
-        AdbShellExecutor.refreshEngineStatus(context)
+        PrivilegedShellExecutor.refreshEngineStatus(context)
         return result
     }
 
@@ -69,7 +69,7 @@ object ShellExecutor {
     suspend fun executeCommand(command: String): ShellCommandResult = withContext(Dispatchers.IO) {
         val startTime = SystemClock.elapsedRealtime()
         try {
-            if (!AdbShellExecutor.isPrivilegedShellReady()) {
+            if (!PrivilegedShellExecutor.isPrivilegedShellReady()) {
                 val elapsed = SystemClock.elapsedRealtime() - startTime
                 return@withContext ShellCommandResult(
                     command = command,
@@ -80,7 +80,7 @@ object ShellExecutor {
                 )
             }
 
-            val result = AdbShellExecutor.executeWithEngine(command, timeoutMs = 30_000L)
+            val result = PrivilegedShellExecutor.executeWithEngine(command, timeoutMs = 30_000L)
             val executionTimeMs = SystemClock.elapsedRealtime() - startTime
             ShellCommandResult(
                 command = command,
@@ -100,5 +100,24 @@ object ShellExecutor {
                 executionTimeMs = executionTimeMs
             )
         }
+    }
+
+    /**
+     * Inspects live logcat output via Shizuku -> Wireless ADB -> Standard Shell fallback.
+     */
+    suspend fun readLogcat(
+        tailLines: Int = 200,
+        filterTag: String? = null,
+        context: Context? = null
+    ): ShellCommandResult = withContext(Dispatchers.IO) {
+        val startTime = SystemClock.elapsedRealtime()
+        val res = PrivilegedShellExecutor.readLogcat(tailLines = tailLines, filterTag = filterTag, context = context)
+        ShellCommandResult(
+            command = if (filterTag.isNullOrBlank()) "logcat -d -t $tailLines" else "logcat -d -t $tailLines -s $filterTag",
+            stdout = if (res.success) res.output else "",
+            stderr = if (res.success) "" else res.output,
+            exitCode = res.exitCode,
+            executionTimeMs = SystemClock.elapsedRealtime() - startTime
+        )
     }
 }

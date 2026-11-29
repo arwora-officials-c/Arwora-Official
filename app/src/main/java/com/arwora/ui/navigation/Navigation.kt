@@ -244,6 +244,29 @@ fun MainAppScreen(
         }
     }
 
+    val inspectorHistoryRequestCount by com.arwora.utils.UiInspectorManager.openHistorySheetRequestCount
+        .collectAsStateWithLifecycle()
+    var lastHandledInspectorHistoryCount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(inspectorHistoryRequestCount) {
+        if (inspectorHistoryRequestCount > lastHandledInspectorHistoryCount) {
+            lastHandledInspectorHistoryCount = inspectorHistoryRequestCount
+            showSplashOverlay = false
+            onSplashDismissed()
+            val systemTabIndex = indexOfMainTabRoute(Screen.SystemDashboard.route)
+            if (systemTabIndex >= 0) {
+                if (navController.currentDestination?.route != Screen.MainTabs.route) {
+                    navController.popBackStack(Screen.MainTabs.route, inclusive = false)
+                }
+                pagerState.scrollToPage(systemTabIndex)
+            } else {
+                navController.navigate(Screen.SystemDashboard.route) {
+                    launchSingleTop = true
+                }
+            }
+            com.arwora.utils.UiInspectorManager.setHistorySheetVisible(true)
+        }
+    }
+
     // Always reveal the bottom navigation bar automatically when switching tabs via swipe gestures
     LaunchedEffect(pagerState.currentPage, pagerState.targetPage, pagerState.isScrollInProgress) {
         bottomBarScrollController.reveal(animate = true)
@@ -492,6 +515,10 @@ fun NameGenNavHost(
         durationMillis = ArworaMotionTokens.SCREEN_TRANSITION_DURATION_MS,
         easing = ArworaMotionTokens.StandardEasing
     )
+    val scaleSpec = tween<Float>(
+        durationMillis = ArworaMotionTokens.SCREEN_TRANSITION_DURATION_MS,
+        easing = ArworaMotionTokens.StandardEasing
+    )
     val pagerScope = rememberCoroutineScope()
 
     // Prevent horizontal child scrollables (LazyRow / horizontalScroll cards) from leaking
@@ -516,20 +543,24 @@ fun NameGenNavHost(
         startDestination = if (skipSplash) Screen.MainTabs.route else Screen.Splash.route,
         modifier = modifier,
         enterTransition = {
-            slideInHorizontally(initialOffsetX = { it }, animationSpec = slideSpec) +
-                    fadeIn(animationSpec = fadeSpec)
+            slideInHorizontally(initialOffsetX = { (it * 0.25f).toInt() }, animationSpec = slideSpec) +
+                fadeIn(animationSpec = fadeSpec) +
+                scaleIn(initialScale = 0.96f, animationSpec = scaleSpec)
         },
         exitTransition = {
-            slideOutHorizontally(targetOffsetX = { -it / 3 }, animationSpec = slideSpec) +
-                    fadeOut(animationSpec = fadeSpec)
+            slideOutHorizontally(targetOffsetX = { -(it * 0.14f).toInt() }, animationSpec = slideSpec) +
+                fadeOut(animationSpec = fadeSpec) +
+                scaleOut(targetScale = 0.97f, animationSpec = scaleSpec)
         },
         popEnterTransition = {
-            slideInHorizontally(initialOffsetX = { -it / 3 }, animationSpec = slideSpec) +
-                    fadeIn(animationSpec = fadeSpec)
+            slideInHorizontally(initialOffsetX = { -(it * 0.14f).toInt() }, animationSpec = slideSpec) +
+                fadeIn(animationSpec = fadeSpec) +
+                scaleIn(initialScale = 0.97f, animationSpec = scaleSpec)
         },
         popExitTransition = {
-            slideOutHorizontally(targetOffsetX = { it }, animationSpec = slideSpec) +
-                    fadeOut(animationSpec = fadeSpec)
+            slideOutHorizontally(targetOffsetX = { (it * 0.25f).toInt() }, animationSpec = slideSpec) +
+                fadeOut(animationSpec = fadeSpec) +
+                scaleOut(targetScale = 0.96f, animationSpec = scaleSpec)
         }
     ) {
         composable(
@@ -576,12 +607,14 @@ fun NameGenNavHost(
                 }
             },
             exitTransition = {
-                slideOutHorizontally(targetOffsetX = { -it / 3 }, animationSpec = slideSpec) +
-                        fadeOut(animationSpec = fadeSpec)
+                slideOutHorizontally(targetOffsetX = { -(it * 0.14f).toInt() }, animationSpec = slideSpec) +
+                    fadeOut(animationSpec = fadeSpec) +
+                    scaleOut(targetScale = 0.97f, animationSpec = scaleSpec)
             },
             popEnterTransition = {
-                slideInHorizontally(initialOffsetX = { -it / 3 }, animationSpec = slideSpec) +
-                        fadeIn(animationSpec = fadeSpec)
+                slideInHorizontally(initialOffsetX = { -(it * 0.14f).toInt() }, animationSpec = slideSpec) +
+                    fadeIn(animationSpec = fadeSpec) +
+                    scaleIn(initialScale = 0.97f, animationSpec = scaleSpec)
             }
         ) {
             BackHandler(enabled = pagerState.currentPage != 0) {
@@ -728,12 +761,7 @@ fun NameGenNavHost(
             LaunchedEffect(Unit) {
                 try {
                     val intent = android.content.Intent(context, com.arwora.DnsChangerActivity::class.java)
-                    // If context is not an activity, we need NEW_TASK. 
-                    // LocalContext.current is usually an Activity context, but safe to add if needed.
-                    if (context !is android.app.Activity) {
-                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
+                    com.arwora.ui.motion.ActivityTransitionHelper.startActivityWithTransition(context, intent)
                     navController.popBackStack()
                 } catch (e: Exception) {
                     android.util.Log.e("Navigation", "Failed to launch DnsChangerActivity", e)
@@ -747,10 +775,7 @@ fun NameGenNavHost(
             LaunchedEffect(Unit) {
                 try {
                     val intent = android.content.Intent(context, com.arwora.AnimationSettingsActivity::class.java)
-                    if (context !is android.app.Activity) {
-                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
+                    com.arwora.ui.motion.ActivityTransitionHelper.startActivityWithTransition(context, intent)
                     navController.popBackStack()
                 } catch (e: Exception) {
                     android.util.Log.e("Navigation", "Failed to launch AnimationSettingsActivity", e)
@@ -975,10 +1000,7 @@ fun NameGenNavHost(
             LaunchedEffect(Unit) {
                 try {
                     val intent = android.content.Intent(context, com.arwora.QrScannerActivity::class.java)
-                    if (context !is android.app.Activity) {
-                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
+                    com.arwora.ui.motion.ActivityTransitionHelper.startActivityWithTransition(context, intent)
                     navController.popBackStack()
                 } catch (e: Exception) {
                     android.util.Log.e("Navigation", "Failed to launch QrScannerActivity", e)

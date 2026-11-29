@@ -378,10 +378,10 @@ object FakeDeviceManager {
             .apply()
     }
 
-    fun isAdbReady(): Boolean = AdbShellExecutor.isPrivilegedShellReady()
+    fun isAdbReady(): Boolean = PrivilegedShellExecutor.isPrivilegedShellReady()
 
     fun executeCommandViaAdb(command: String): Boolean {
-        return AdbShellExecutor.executeBlocking(command).success
+        return PrivilegedShellExecutor.executeBlocking(command).success
     }
 
     fun applyDeviceProfile(context: Context, profile: FakeDeviceProfile, useShortName: Boolean = isShortNameMode(context)): Boolean {
@@ -391,7 +391,7 @@ object FakeDeviceManager {
         if (!isAdbReady()) {
             Toast.makeText(
                 context,
-                "Saved profile: $targetName (${if (useShortName) "Short" else "Full"})\n(Connect Wireless ADB for system-level injection)",
+                "Saved profile: $targetName (${if (useShortName) "Short" else "Full"})\n(Authorize Shizuku or connect Wireless ADB for system-level injection)",
                 Toast.LENGTH_LONG
             ).show()
             return false

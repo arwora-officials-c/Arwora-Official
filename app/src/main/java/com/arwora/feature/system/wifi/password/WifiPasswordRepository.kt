@@ -8,10 +8,10 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import com.arwora.utils.AdbShellExecutor
 import com.arwora.utils.NativeAdbConnectionState
 import com.arwora.utils.NativeAdbManager
 import com.arwora.utils.PrivilegeEngine
+import com.arwora.utils.PrivilegedShellExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +38,7 @@ class WifiPasswordRepository(private val context: Context) {
     private val _adbState = MutableStateFlow(NativeAdbManager.connectionState.value)
     val adbState: StateFlow<NativeAdbConnectionState> = _adbState.asStateFlow()
 
-    private val _activeEngine = MutableStateFlow(AdbShellExecutor.activeEngine.value)
+    private val _activeEngine = MutableStateFlow(PrivilegedShellExecutor.activeEngine.value)
     val activeEngine: StateFlow<PrivilegeEngine> = _activeEngine.asStateFlow()
 
     companion object {
@@ -53,10 +53,11 @@ class WifiPasswordRepository(private val context: Context) {
     fun refreshAdbState(): NativeAdbConnectionState {
         NativeAdbManager.refreshConnectionStatus(appContext)
         val state = NativeAdbManager.connectionState.value
-        val engine = AdbShellExecutor.refreshEngineStatus(appContext)
+        val engine = PrivilegedShellExecutor.refreshEngineStatus(appContext)
         _adbState.value = state
         _activeEngine.value = engine
-        _isElevatedModeAvailable.value = (engine != PrivilegeEngine.NONE) || (state == NativeAdbConnectionState.CONNECTED)
+        _isElevatedModeAvailable.value = (engine != PrivilegeEngine.NONE && engine != PrivilegeEngine.STANDARD_SHELL) ||
+            (state == NativeAdbConnectionState.CONNECTED)
         return state
     }
 
@@ -118,7 +119,7 @@ class WifiPasswordRepository(private val context: Context) {
         // 4. Query elevated system Wi-Fi stores and dumps via Shizuku or Wireless ADB (no root required)
         try {
             refreshAdbState()
-            val hasElevatedShell = _isElevatedModeAvailable.value || AdbShellExecutor.isPrivilegedShellReady(appContext)
+            val hasElevatedShell = _isElevatedModeAvailable.value || PrivilegedShellExecutor.isPrivilegedShellReady(appContext)
             if (hasElevatedShell) {
                 var parsedXmlOrSupplicant = false
                 val storePaths = listOf(
@@ -127,7 +128,7 @@ class WifiPasswordRepository(private val context: Context) {
                     "/data/misc/wifi/wpa_supplicant.conf"
                 )
                 for (path in storePaths) {
-                    val cmdResult = AdbShellExecutor.execute(
+                    val cmdResult = PrivilegedShellExecutor.execute(
                         command = "cat $path 2>/dev/null",
                         timeoutMs = 15_000L,
                         context = appContext
@@ -151,14 +152,14 @@ class WifiPasswordRepository(private val context: Context) {
 
                 // Silent su fallback only if direct shell reads returned nothing and su binary exists
                 if (!parsedXmlOrSupplicant) {
-                    val suCheck = AdbShellExecutor.execute(
+                    val suCheck = PrivilegedShellExecutor.execute(
                         command = "command -v su 2>/dev/null",
                         timeoutMs = 5_000L,
                         context = appContext
                     )
                     if (suCheck.success && suCheck.output.isNotBlank()) {
                         for (path in storePaths) {
-                            val suResult = AdbShellExecutor.execute(
+                            val suResult = PrivilegedShellExecutor.execute(
                                 command = "su -c 'cat $path' 2>/dev/null",
                                 timeoutMs = 15_000L,
                                 context = appContext
@@ -179,7 +180,7 @@ class WifiPasswordRepository(private val context: Context) {
                 }
 
                 // Shell (UID 2000 / Shizuku) supplement: cmd wifi list-networks & dumpsys wifi
-                val listNetworksResult = AdbShellExecutor.execute(
+                val listNetworksResult = PrivilegedShellExecutor.execute(
                     command = "cmd wifi list-networks 2>/dev/null",
                     timeoutMs = 10_000L,
                     context = appContext
@@ -188,7 +189,7 @@ class WifiPasswordRepository(private val context: Context) {
                     parseCmdWifiListNetworks(listNetworksResult.output, results, currentSsid)
                 }
 
-                val dumpsysResult = AdbShellExecutor.execute(
+                val dumpsysResult = PrivilegedShellExecutor.execute(
                     command = "dumpsys wifi 2>/dev/null",
                     timeoutMs = 15_000L,
                     context = appContext
@@ -672,7 +673,7 @@ class WifiPasswordRepository(private val context: Context) {
         // Also try shell command if Shizuku or Wireless ADB is active
         try {
             if (_isElevatedModeAvailable.value) {
-                AdbShellExecutor.execute("cmd -w wifi forget-network \"${network.ssid}\"", context = appContext)
+                PrivilegedShellExecutor.execute("cmd -w wifi forget-network \"${network.ssid}\"", context = appContext)
             }
         } catch (_: Exception) {}
 
@@ -807,7 +808,7 @@ class WifiPasswordRepository(private val context: Context) {
         // Try elevated shell connect if available
         if (!success && _isElevatedModeAvailable.value) {
             try {
-                val res = AdbShellExecutor.execute("cmd -w wifi connect-network \"${network.ssid}\"", context = appContext)
+                val res = PrivilegedShellExecutor.execute("cmd -w wifi connect-network \"${network.ssid}\"", context = appContext)
                 if (res.success) success = true
             } catch (_: Exception) {}
         }

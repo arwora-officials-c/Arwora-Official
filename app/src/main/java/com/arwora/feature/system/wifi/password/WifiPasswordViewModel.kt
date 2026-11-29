@@ -7,10 +7,10 @@ import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.arwora.utils.AdbShellExecutor
 import com.arwora.utils.NativeAdbConnectionState
 import com.arwora.utils.NativeAdbManager
 import com.arwora.utils.PrivilegeEngine
+import com.arwora.utils.PrivilegedShellExecutor
 import com.arwora.utils.ShizukuBridgeManager
 import com.arwora.utils.ShizukuConnectOutcome
 import com.arwora.utils.ShizukuUiStatus
@@ -83,7 +83,7 @@ class WifiPasswordViewModel(application: Application) : AndroidViewModel(applica
             }
         }
         viewModelScope.launch {
-            AdbShellExecutor.activeEngine.collectLatest {
+            PrivilegedShellExecutor.activeEngine.collectLatest {
                 refreshAdbStatus()
             }
         }

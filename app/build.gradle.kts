@@ -17,8 +17,8 @@ android {
     applicationId = "com.arworahyper.toolkit"
     minSdk = 24
     targetSdk = 35
-    versionCode = 253
-    versionName = "1.69.0"
+    versionCode = 259
+    versionName = "1.73.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

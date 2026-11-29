@@ -48,9 +48,33 @@ class AppItemAdapter(
     }
 
     companion object {
-        fun applySmoothDefaults(recyclerView: RecyclerView) {
+        fun applySmoothDefaults(
+            recyclerView: RecyclerView,
+            sharedPool: RecyclerView.RecycledViewPool? = null,
+            enableFallDownAnimation: Boolean = false
+        ) {
             recyclerView.setHasFixedSize(true)
-            recyclerView.setItemViewCacheSize(20)
+            recyclerView.setItemViewCacheSize(24)
+            recyclerView.isNestedScrollingEnabled = false
+            if (sharedPool != null) {
+                recyclerView.setRecycledViewPool(sharedPool)
+            } else {
+                recyclerView.recycledViewPool.setMaxRecycledViews(0, 24)
+            }
+            if (enableFallDownAnimation) {
+                applyLayoutFallDownAnimation(recyclerView)
+            }
+        }
+
+        fun applyLayoutFallDownAnimation(recyclerView: RecyclerView) {
+            runCatching {
+                val controller = android.view.animation.AnimationUtils.loadLayoutAnimation(
+                    recyclerView.context,
+                    com.arwora.R.anim.layout_fall_down
+                )
+                recyclerView.layoutAnimation = controller
+                recyclerView.scheduleLayoutAnimation()
+            }
         }
     }
 

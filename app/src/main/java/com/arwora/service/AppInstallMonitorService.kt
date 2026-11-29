@@ -19,7 +19,7 @@ import com.arwora.AppLockActivity
 import com.arwora.MainActivity
 import com.arwora.receiver.AppInstallReceiver
 import com.arwora.receiver.UninstallReceiver
-import com.arwora.utils.AdbShellExecutor
+import com.arwora.utils.PrivilegedShellExecutor
 import com.arwora.utils.AppLockerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -231,8 +231,8 @@ class AppInstallMonitorService : Service() {
                 return false
             }
 
-            if (AdbShellExecutor.isPrivilegedShellReady(context)) {
-                val res = AdbShellExecutor.execute("pm uninstall $packageName", context = context)
+            if (PrivilegedShellExecutor.isPrivilegedShellReady(context)) {
+                val res = PrivilegedShellExecutor.uninstallPackage(packageName, context = context)
                 if (res.success) return true
             }
 

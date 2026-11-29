@@ -454,16 +454,16 @@ object LanScanner {
 
         val merged = parseArpAndNeighOutput(arpText, neighText).toMutableMap()
 
-        // 3. If neighbor entries are empty and a privilege engine (Shizuku or Wireless ADB) is active, read via shell
-        if (merged.isEmpty() && com.arwora.utils.AdbShellExecutor.isPrivilegedShellReady()) {
+        // 3. If neighbor entries are empty and a privilege engine (Shizuku or Wireless ADB) is active, read via PrivilegedShellExecutor
+        if (merged.isEmpty() && com.arwora.utils.PrivilegedShellExecutor.isPrivilegedShellReady(null)) {
             try {
-                val adbOut = runBlocking {
-                    com.arwora.feature.system.shell.ShellExecutor.executeCommand(
-                        "ip neigh show 2>/dev/null; echo '---ARP---'; cat /proc/net/arp 2>/dev/null"
-                    )
-                }
-                if (adbOut.stdout.isNotBlank()) {
-                    val parts = adbOut.stdout.split("---ARP---", limit = 2)
+                val adbOut = com.arwora.utils.PrivilegedShellExecutor.executeBlocking(
+                    command = "ip neigh show 2>/dev/null; echo '---ARP---'; cat /proc/net/arp 2>/dev/null",
+                    timeoutMs = 5_000L,
+                    allowStandardShellFallback = true
+                )
+                if (adbOut.output.isNotBlank()) {
+                    val parts = adbOut.output.split("---ARP---", limit = 2)
                     val adbNeigh = parts.getOrNull(0)
                     val adbArp = parts.getOrNull(1)
                     merged.putAll(parseArpAndNeighOutput(adbArp, adbNeigh))

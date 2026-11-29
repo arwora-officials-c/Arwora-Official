@@ -16,7 +16,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.arwora.utils.AdbShellExecutor
+import com.arwora.utils.PrivilegedShellExecutor
 import com.arwora.utils.NativeAdbManager
 import kotlinx.coroutines.*
 
@@ -307,7 +307,7 @@ class ScreenOffOptimizerService : Service() {
         val runningProcesses = am.runningAppProcesses ?: return 0
         
         val useAdb = ScreenOffOptimizerManager.useWirelessAdb.value
-        val hasAdb = useAdb && AdbShellExecutor.isPrivilegedShellReady(this)
+        val hasAdb = useAdb && PrivilegedShellExecutor.isPrivilegedShellReady(this)
 
         val protectedPackages = setOf(
             packageName, // Arwora Toolkit
@@ -374,7 +374,7 @@ class ScreenOffOptimizerService : Service() {
 
     private fun performRadioShutdown(): String {
         val useAdb = ScreenOffOptimizerManager.useWirelessAdb.value
-        val hasAdb = useAdb && AdbShellExecutor.isPrivilegedShellReady(this)
+        val hasAdb = useAdb && PrivilegedShellExecutor.isPrivilegedShellReady(this)
 
         var btSuccess = false
         var locSuccess = false
@@ -434,7 +434,7 @@ class ScreenOffOptimizerService : Service() {
 
     private fun runAdbCommand(command: String): Boolean {
         return try {
-            AdbShellExecutor.executeBlocking(command, context = this).success
+            PrivilegedShellExecutor.executeBlocking(command, context = this).success
         } catch (e: Exception) {
             Log.e(TAG, "Privileged CMD failed ($command): ${e.message}")
             false
@@ -523,7 +523,7 @@ class ScreenOffOptimizerService : Service() {
         // 3. Full Volume Maximization for ALL Streams:
         // Attempt Wireless ADB maximization first if enabled, fallback to standard API
         val useAdb = ScreenOffOptimizerManager.useWirelessAdb.value
-        val hasAdb = useAdb && AdbShellExecutor.isPrivilegedShellReady(this)
+        val hasAdb = useAdb && PrivilegedShellExecutor.isPrivilegedShellReady(this)
 
         var streamsMaxed = 0
         if (hasAdb) {

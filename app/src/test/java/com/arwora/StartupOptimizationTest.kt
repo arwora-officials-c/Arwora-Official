@@ -31,7 +31,7 @@ class StartupOptimizationTest {
     @Test
     fun colorSurfaceAndSplashThemeEliminateWhiteFlashAcrossDayAndNight() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val expectedSurface = Color.parseColor("#0B0B0F")
+        val expectedSurface = Color.parseColor("#0F0E13")
 
         assertEquals(expectedSurface, ContextCompat.getColor(context, R.color.colorSurface))
 

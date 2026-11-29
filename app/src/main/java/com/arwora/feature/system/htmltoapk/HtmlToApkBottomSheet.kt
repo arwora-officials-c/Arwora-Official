@@ -4,57 +4,100 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Base64
+import android.provider.OpenableColumns
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Html
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
 import com.arwora.ui.components.ArworaAnimatedSwitch
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ExpressiveCompactLoadingIndicator
 import com.arwora.ui.components.ExpressiveWavyLinearProgressIndicator
-import com.arwora.utils.MediaDownloadUtils
 import com.arwora.utils.SoundEffectManager
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
+import java.util.zip.ZipInputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,58 +110,76 @@ fun HtmlToApkBottomSheet(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    // Form states
+    // Source & configuration states
     var selectedHtmlUri by remember { mutableStateOf<Uri?>(null) }
     var selectedHtmlFileName by remember { mutableStateOf<String?>(null) }
     var selectedHtmlContent by remember { mutableStateOf<String?>(null) }
     var htmlFileSizeText by remember { mutableStateOf<String?>(null) }
+    var isZipBundle by remember { mutableStateOf(false) }
 
     var selectedLogoUri by remember { mutableStateOf<Uri?>(null) }
     var apkName by remember { mutableStateOf("My Web App") }
     var packageName by remember { mutableStateOf("com.arwora.htmlapp") }
     var versionName by remember { mutableStateOf("1.0.0") }
+    var versionCodeText by remember { mutableStateOf("1") }
 
-    // Advanced toggles
+    // Runtime WebView toggles
     var enableJs by remember { mutableStateOf(true) }
     var enableDomStorage by remember { mutableStateOf(true) }
     var fullScreenMode by remember { mutableStateOf(false) }
     var showCodePreview by remember { mutableStateOf(false) }
 
-    // Build process states
+    // Build pipeline states
     var isBuilding by remember { mutableStateOf(false) }
     var buildProgress by remember { mutableFloatStateOf(0f) }
     var buildStatusText by remember { mutableStateOf("") }
+    var currentStage by remember { mutableStateOf<ApkBuildStage?>(null) }
+    val buildLogs = remember { mutableStateListOf<String>() }
+    var buildResult by remember { mutableStateOf<HtmlToApkResult?>(null) }
+    var buildErrorText by remember { mutableStateOf<String?>(null) }
     var generatedApkFile by remember { mutableStateOf<File?>(null) }
     var showPreviewModal by remember { mutableStateOf(false) }
 
-    // HTML File Picker Launcher
+    val resolvedPackagePreview = remember(packageName, apkName) {
+        AxmlEditor.sanitizePackageName(packageName, apkName)
+    }
+
+    // HTML / ZIP Source Picker Launcher
     val htmlPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
             selectedHtmlUri = uri
+            buildErrorText = null
             val fileName = getFileNameFromUri(context, uri) ?: "index.html"
             selectedHtmlFileName = fileName
 
-            try {
-                val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-                val bytes = inputStream?.readBytes()
-                if (bytes != null) {
-                    htmlFileSizeText = formatFileSize(bytes.size.toLong())
-                    if (bytes.size < 200 * 1024) {
-                        selectedHtmlContent = String(bytes, Charsets.UTF_8)
-                    } else {
-                        selectedHtmlContent = "/* HTML file size: $htmlFileSizeText */"
+            coroutineScope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }.getOrNull()
+                }
+                if (loaded != null) {
+                    htmlFileSizeText = formatFileSize(loaded.size.toLong())
+                    val looksZip = fileName.lowercase().endsWith(".zip") ||
+                        (loaded.size >= 4 && loaded[0] == 0x50.toByte() && loaded[1] == 0x4B.toByte())
+                    isZipBundle = looksZip
+                    selectedHtmlContent = when {
+                        looksZip -> extractZipPreviewHtml(loaded)
+                        loaded.size < 200 * 1024 -> String(loaded, Charsets.UTF_8)
+                        else -> "/* HTML file size: ${formatFileSize(loaded.size.toLong())} */"
+                    }
+                    if (looksZip) {
+                        showCodePreview = false
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
             }
             SoundEffectManager.playClick()
         }
     }
 
-    // Logo Image Picker Launcher
+    // Logo Image Picker Launcher (Zero-permission Photo Picker)
     val logoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -177,7 +238,7 @@ fun HtmlToApkBottomSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Convert HTML code to Android APK package",
+                            text = "Package HTML or ZIP bundles into signed Android APKs",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -186,7 +247,8 @@ fun HtmlToApkBottomSheet(
 
                 IconButton(
                     onClick = { if (!isBuilding) onDismissRequest() },
-                    enabled = !isBuilding
+                    enabled = !isBuilding,
+                    modifier = Modifier.testTag("html_to_apk_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -201,9 +263,9 @@ fun HtmlToApkBottomSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             )
 
-            // Section 1: HTML File Upload
+            // Section 1: HTML or ZIP Source Upload
             Text(
-                text = "HTML Source File",
+                text = "HTML / Web Bundle Source",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -216,20 +278,24 @@ fun HtmlToApkBottomSheet(
                         htmlPickerLauncher.launch("*/*")
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("html_to_apk_source_card"),
+                shape = ArworaDesignTokens.CardShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selectedHtmlUri != null)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                    else
+                    containerColor = if (selectedHtmlUri != null) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+                    } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    }
                 ),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = if (selectedHtmlUri != null)
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                    else
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    color = if (selectedHtmlUri != null) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    }
                 )
             ) {
                 Column(
@@ -258,20 +324,21 @@ fun HtmlToApkBottomSheet(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Upload Local HTML File",
+                                    text = "Upload HTML or ZIP Project",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Select .html, .htm, or web bundle file",
+                                    text = "Select .html, .htm, or .zip web project bundle",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Button(
-                                onClick = { htmlPickerLauncher.launch("*/*") },
+                                onClick = { if (!isBuilding) htmlPickerLauncher.launch("*/*") },
                                 shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("html_to_apk_browse_button")
                             ) {
                                 Text("Browse", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
@@ -295,10 +362,10 @@ fun HtmlToApkBottomSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Html,
+                                        imageVector = if (isZipBundle) Icons.Default.FolderZip else Icons.Default.Html,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 Column {
@@ -310,7 +377,10 @@ fun HtmlToApkBottomSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = htmlFileSizeText ?: "HTML Document Loaded",
+                                        text = buildString {
+                                            append(htmlFileSizeText ?: "Source Loaded")
+                                            append(if (isZipBundle) " • ZIP Web Bundle" else " • HTML Document")
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Medium
@@ -319,10 +389,10 @@ fun HtmlToApkBottomSheet(
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (selectedHtmlContent != null && selectedHtmlContent!!.length < 100000) {
+                                if (!isZipBundle && !selectedHtmlContent.isNullOrBlank()) {
                                     IconButton(
                                         onClick = { showCodePreview = !showCodePreview },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(40.dp)
                                     ) {
                                         Icon(
                                             imageVector = if (showCodePreview) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -334,13 +404,20 @@ fun HtmlToApkBottomSheet(
 
                                 IconButton(
                                     onClick = {
-                                        selectedHtmlUri = null
-                                        selectedHtmlFileName = null
-                                        selectedHtmlContent = null
-                                        htmlFileSizeText = null
-                                        showCodePreview = false
+                                        if (!isBuilding) {
+                                            selectedHtmlUri = null
+                                            selectedHtmlFileName = null
+                                            selectedHtmlContent = null
+                                            htmlFileSizeText = null
+                                            isZipBundle = false
+                                            showCodePreview = false
+                                            buildResult = null
+                                            generatedApkFile = null
+                                            buildErrorText = null
+                                        }
                                     },
-                                    modifier = Modifier.size(36.dp)
+                                    enabled = !isBuilding,
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
@@ -359,7 +436,7 @@ fun HtmlToApkBottomSheet(
                                     .heightIn(max = 140.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                             ) {
                                 Text(
                                     text = selectedHtmlContent!!.take(800) + if (selectedHtmlContent!!.length > 800) "\n..." else "",
@@ -397,14 +474,16 @@ fun HtmlToApkBottomSheet(
                         )
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("html_to_apk_logo_card"),
+                shape = ArworaDesignTokens.CardShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                 ),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                 )
             ) {
                 Row(
@@ -451,12 +530,16 @@ fun HtmlToApkBottomSheet(
 
                         Column {
                             Text(
-                                text = if (selectedLogoUri != null) "Custom Logo Uploaded" else "Upload Custom APK Logo",
+                                text = if (selectedLogoUri != null) "Custom Logo Ready" else "Upload Custom APK Logo",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (selectedLogoUri != null) "Tap to change icon image" else "PNG/JPG recommended (512x512)",
+                                text = if (selectedLogoUri != null) {
+                                    "Auto-resized to mdpi..xxxhdpi launcher icons"
+                                } else {
+                                    "PNG/JPG recommended (512x512)"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -464,7 +547,10 @@ fun HtmlToApkBottomSheet(
                     }
 
                     if (selectedLogoUri != null) {
-                        IconButton(onClick = { selectedLogoUri = null }) {
+                        IconButton(
+                            onClick = { if (!isBuilding) selectedLogoUri = null },
+                            enabled = !isBuilding
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Remove logo",
@@ -474,11 +560,14 @@ fun HtmlToApkBottomSheet(
                     } else {
                         OutlinedButton(
                             onClick = {
-                                logoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
+                                if (!isBuilding) {
+                                    logoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = !isBuilding
                         ) {
                             Text("Select Image", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
@@ -488,7 +577,7 @@ fun HtmlToApkBottomSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Section 3: APK Details (APK Name & Package Name)
+            // Section 3: Package & Version Configuration
             Text(
                 text = "Package Configuration",
                 style = MaterialTheme.typography.labelLarge,
@@ -497,11 +586,10 @@ fun HtmlToApkBottomSheet(
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
-            // APK Name Input Field
             OutlinedTextField(
                 value = apkName,
                 onValueChange = { apkName = it },
-                label = { Text("APK Name") },
+                label = { Text("App Name") },
                 placeholder = { Text("e.g. My Web App") },
                 leadingIcon = {
                     Icon(
@@ -511,21 +599,22 @@ fun HtmlToApkBottomSheet(
                     )
                 },
                 trailingIcon = {
-                    if (apkName.isNotEmpty()) {
+                    if (apkName.isNotEmpty() && !isBuilding) {
                         IconButton(onClick = { apkName = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear")
+                            Icon(Icons.Default.Clear, contentDescription = "Clear app name")
                         }
                     }
                 },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("html_to_apk_name_input"),
                 shape = RoundedCornerShape(14.dp),
                 enabled = !isBuilding
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Package Name Input Field
             OutlinedTextField(
                 value = packageName,
                 onValueChange = { input ->
@@ -541,29 +630,74 @@ fun HtmlToApkBottomSheet(
                     )
                 },
                 trailingIcon = {
-                    if (packageName.isNotEmpty()) {
+                    if (packageName.isNotEmpty() && !isBuilding) {
                         IconButton(onClick = { packageName = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear")
+                            Icon(Icons.Default.Clear, contentDescription = "Clear package name")
                         }
                     }
                 },
                 supportingText = {
-                    Text("Android package identifier (e.g. com.arwora.app)")
+                    Text("Manifest Application ID: $resolvedPackagePreview")
                 },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("html_to_apk_package_input"),
                 shape = RoundedCornerShape(14.dp),
                 enabled = !isBuilding
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Advanced WebView Settings Toggles
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = versionName,
+                    onValueChange = { versionName = it },
+                    label = { Text("Version Name") },
+                    placeholder = { Text("1.0.0") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Tag,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("html_to_apk_version_name_input"),
+                    shape = RoundedCornerShape(14.dp),
+                    enabled = !isBuilding
+                )
+
+                OutlinedTextField(
+                    value = versionCodeText,
+                    onValueChange = { input ->
+                        versionCodeText = input.filter { it.isDigit() }.take(6)
+                    },
+                    label = { Text("Version Code") },
+                    placeholder = { Text("1") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("html_to_apk_version_code_input"),
+                    shape = RoundedCornerShape(14.dp),
+                    enabled = !isBuilding
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Runtime Settings Card (uniform 1dp outline)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = ArworaDesignTokens.CardShape,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
@@ -624,35 +758,48 @@ fun HtmlToApkBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Build Progress & Results Section
-            if (isBuilding) {
+            // Step-by-step Build Progress & Logs Card
+            if (isBuilding || buildLogs.isNotEmpty()) {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("html_to_apk_progress_card"),
                     shape = ArworaDesignTokens.CardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ExpressiveCompactLoadingIndicator(size = 18.dp)
+                            if (isBuilding) {
+                                ExpressiveCompactLoadingIndicator(size = 18.dp)
+                            } else {
+                                Icon(
+                                    imageVector = if (buildErrorText != null) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (buildErrorText != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Text(
-                                text = buildStatusText,
+                                text = buildStatusText.ifBlank { "APK Build Pipeline" },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = if (buildErrorText != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+
                         ExpressiveWavyLinearProgressIndicator(
                             progress = buildProgress,
                             modifier = Modifier.fillMaxWidth(),
@@ -660,22 +807,112 @@ fun HtmlToApkBottomSheet(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             height = 10.dp
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+
+                        val stageOrder = ApkBuildStage.entries
+                        val activeIdx = currentStage?.ordinal ?: -1
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            stageOrder.forEachIndexed { idx, stage ->
+                                val completed = !isBuilding && buildErrorText == null && buildResult?.success == true ||
+                                    idx < activeIdx ||
+                                    (stage == ApkBuildStage.READY_TO_INSTALL && currentStage == stage)
+                                val isCurrent = isBuilding && idx == activeIdx
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (completed) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = when {
+                                            completed -> MaterialTheme.colorScheme.primary
+                                            isCurrent -> MaterialTheme.colorScheme.secondary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        },
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = stage.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (completed || isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (completed || isCurrent) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (buildLogs.isNotEmpty()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    buildLogs.takeLast(6).forEach { line ->
+                                        Text(
+                                            text = "• $line",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            // Error Card
+            if (buildErrorText != null && !isBuilding) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("html_to_apk_error_card"),
+                    shape = ArworaDesignTokens.CardShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = "Build Error",
+                            tint = MaterialTheme.colorScheme.error
+                        )
                         Text(
-                            text = "${(buildProgress * 100).toInt()}% Completed",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = buildErrorText!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            if (generatedApkFile != null && !isBuilding) {
+            // Success & Install Card
+            if (generatedApkFile != null && buildResult?.success == true && !isBuilding) {
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("html_to_apk_success_card"),
+                    shape = ArworaDesignTokens.CardShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+                    ),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                 ) {
                     Column(
@@ -693,18 +930,25 @@ fun HtmlToApkBottomSheet(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp)
                             )
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "APK Generated Successfully!",
+                                    text = "APK Built & Signed (V1+V2+V3)",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = generatedApkFile!!.name,
+                                    text = "${buildResult!!.sanitizedPackageName} • ${formatFileSize(buildResult!!.sizeBytes)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildResult!!.downloadPathDisplay ?: generatedApkFile!!.absolutePath,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -716,12 +960,14 @@ fun HtmlToApkBottomSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
+                            OutlinedButton(
                                 onClick = {
                                     showPreviewModal = true
                                     SoundEffectManager.playClick()
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("html_to_apk_preview_button"),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Preview", fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -729,24 +975,12 @@ fun HtmlToApkBottomSheet(
 
                             Button(
                                 onClick = {
-                                    try {
-                                        val apkUri = FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.fileprovider",
-                                            generatedApkFile!!
-                                        )
-                                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(apkUri, "application/vnd.android.package-archive")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                        context.startActivity(installIntent)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, "Saved to Downloads: ${generatedApkFile!!.name}", Toast.LENGTH_LONG).show()
-                                    }
+                                    launchApkInstaller(context, generatedApkFile!!)
                                     SoundEffectManager.playClick()
                                 },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("html_to_apk_install_button"),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Install APK", fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -757,63 +991,79 @@ fun HtmlToApkBottomSheet(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // Generator Primary Action Button (Clean, minimal with bold label, NO emojis/stars)
+            // Primary Action Button (Clean bold label without leading sparkles/emojis per AGENTS.md)
             Button(
                 onClick = {
-                    if (selectedHtmlUri == null) {
-                        Toast.makeText(context, "Please select an HTML file first", Toast.LENGTH_SHORT).show()
+                    val uri = selectedHtmlUri
+                    if (uri == null) {
+                        Toast.makeText(context, "Please select an HTML or ZIP file first", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
                     if (apkName.isBlank()) {
-                        Toast.makeText(context, "Please enter an APK name", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Please enter an App name", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
-                    if (packageName.isBlank()) {
-                        Toast.makeText(context, "Please enter a package name", Toast.LENGTH_SHORT).show()
-                        return@Button
-                    }
+                    val parsedVersionCode = versionCodeText.toIntOrNull()?.coerceAtLeast(1) ?: 1
 
                     SoundEffectManager.playClick()
                     coroutineScope.launch {
                         isBuilding = true
+                        buildErrorText = null
+                        buildResult = null
                         generatedApkFile = null
-                        buildProgress = 0.1f
-                        buildStatusText = "Reading HTML project assets..."
-                        delay(600)
+                        currentStage = ApkBuildStage.INJECTING_HTML
+                        buildProgress = ApkBuildStage.INJECTING_HTML.progress
+                        buildStatusText = "Starting APK build..."
+                        buildLogs.clear()
 
-                        buildProgress = 0.3f
-                        buildStatusText = "Generating WebView app wrapper..."
-                        delay(700)
-
-                        buildProgress = 0.55f
-                        buildStatusText = "Packaging $packageName..."
-                        delay(700)
-
-                        buildProgress = 0.8f
-                        buildStatusText = "Compiling & signing APK..."
-                        delay(800)
-
-                        // Save HTML file into APK build structure
-                        val apkFile = generateApkFile(
+                        val result = HtmlToApkBuilder.buildFromUris(
                             context = context,
-                            htmlUri = selectedHtmlUri!!,
-                            apkName = apkName.trim(),
-                            packageName = packageName.trim(),
-                            logoUri = selectedLogoUri
+                            htmlUri = uri,
+                            logoUri = selectedLogoUri,
+                            config = HtmlToApkConfig(
+                                appName = apkName.trim(),
+                                packageName = resolvedPackagePreview,
+                                versionCode = parsedVersionCode,
+                                versionName = versionName.trim().ifEmpty { "1.0.0" },
+                                enableJs = enableJs,
+                                enableDomStorage = enableDomStorage,
+                                fullScreenMode = fullScreenMode
+                            ),
+                            onProgress = { stage, message ->
+                                withContext(Dispatchers.Main) {
+                                    currentStage = stage
+                                    buildProgress = stage.progress
+                                    buildStatusText = message
+                                    if (buildLogs.lastOrNull() != message) {
+                                        buildLogs.add(message)
+                                    }
+                                }
+                            }
                         )
 
-                        buildProgress = 1.0f
-                        buildStatusText = "Build complete!"
-                        delay(300)
-
                         isBuilding = false
-                        generatedApkFile = apkFile
-                        Toast.makeText(context, "APK built: ${apkFile?.name}", Toast.LENGTH_LONG).show()
+                        if (result.success && result.installableApkFile != null && result.sizeBytes > 0L) {
+                            buildResult = result
+                            generatedApkFile = result.installableApkFile
+                            buildProgress = 1.0f
+                            buildStatusText = "APK Ready (${formatFileSize(result.sizeBytes)})"
+                            Toast.makeText(
+                                context,
+                                "APK built: ${result.installableApkFile.name}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            launchApkInstaller(context, result.installableApkFile)
+                        } else {
+                            buildErrorText = result.errorMessage ?: "APK generation failed."
+                            buildStatusText = "Build Failed"
+                            Toast.makeText(context, buildErrorText, Toast.LENGTH_LONG).show()
+                        }
                     }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(52.dp)
+                    .testTag("html_to_apk_build_button"),
                 shape = RoundedCornerShape(16.dp),
                 enabled = !isBuilding
             ) {
@@ -843,7 +1093,6 @@ fun HtmlToApkBottomSheet(
                 tonalElevation = 8.dp
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Preview Top Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -863,12 +1112,12 @@ fun HtmlToApkBottomSheet(
                             )
                             Column {
                                 Text(
-                                    text = "$apkName (Live APK Preview)",
+                                    text = "$apkName (Live Preview)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = packageName,
+                                    text = resolvedPackagePreview,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -880,7 +1129,6 @@ fun HtmlToApkBottomSheet(
                         }
                     }
 
-                    // Embedded WebView
                     Box(modifier = Modifier.weight(1f)) {
                         AndroidView(
                             factory = { ctx ->
@@ -891,12 +1139,20 @@ fun HtmlToApkBottomSheet(
                                     settings.allowContentAccess = true
                                     webViewClient = WebViewClient()
 
-                                    try {
-                                        val inputStream = ctx.contentResolver.openInputStream(selectedHtmlUri!!)
-                                        val htmlStr = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
+                                    val htmlStr = selectedHtmlContent ?: runCatching {
+                                        ctx.contentResolver.openInputStream(selectedHtmlUri!!)?.use {
+                                            it.bufferedReader().readText()
+                                        }
+                                    }.getOrNull()
+
+                                    if (!htmlStr.isNullOrBlank()) {
                                         loadDataWithBaseURL(null, htmlStr, "text/html", "UTF-8", null)
-                                    } catch (e: Exception) {
-                                        loadData("<h3>Error loading preview: ${e.localizedMessage}</h3>", "text/html", "UTF-8")
+                                    } else {
+                                        loadData(
+                                            "<html><body style='font-family:sans-serif;padding:24px;'><h3>No HTML index preview available.</h3></body></html>",
+                                            "text/html",
+                                            "UTF-8"
+                                        )
                                     }
                                 }
                             },
@@ -909,15 +1165,62 @@ fun HtmlToApkBottomSheet(
     }
 }
 
+private fun launchApkInstaller(context: Context, apkFile: File) {
+    try {
+        val apkUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(installIntent)
+    } catch (e: Exception) {
+        Toast.makeText(
+            context,
+            "APK saved: ${apkFile.name}",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+private fun extractZipPreviewHtml(zipBytes: ByteArray): String? {
+    return try {
+        var fallbackHtml: String? = null
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zin ->
+            var entry = zin.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    val lower = entry.name.lowercase()
+                    if (lower == "index.html" || lower.endsWith("/index.html")) {
+                        return zin.readBytes().toString(Charsets.UTF_8)
+                    }
+                    if (fallbackHtml == null && (lower.endsWith(".html") || lower.endsWith(".htm"))) {
+                        fallbackHtml = zin.readBytes().toString(Charsets.UTF_8)
+                    }
+                }
+                entry = zin.nextEntry
+            }
+        }
+        fallbackHtml
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun getFileNameFromUri(context: Context, uri: Uri): String? {
     var result: String? = null
     if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-        val cursor = context.contentResolver.query(uri, null, null, null, null)
-        cursor?.use {
-            if (it.moveToFirst()) {
-                val index = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (index != -1) {
-                    result = it.getString(index)
+        runCatching {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index != -1) {
+                        result = cursor.getString(index)
+                    }
                 }
             }
         }
@@ -939,175 +1242,5 @@ private fun formatFileSize(bytes: Long): String {
         mb >= 1.0 -> "%.2f MB".format(mb)
         kb >= 1.0 -> "%.1f KB".format(kb)
         else -> "$bytes B"
-    }
-}
-
-private const val EMBEDDED_CLASSES_DEX_B64 =
-    "ZGV4CjAzNQB4vr55YxL6Vtk+MR0ZDytjhz/IZCjmY+fcCQAAcAAAAHhWNBIAAAAAAAAAABgJAAAxAAAAcAAAABEAAAA0AQAADQAAAHgBAAAB" +
-    "AAAAFAIAABgAAAAcAgAAAgAAANwCAADABgAAHAMAAMQEAADMBAAA4gQAAOUEAADoBAAAAAUAABsFAAAwBQAASQUAAF4FAAB8BQAAlgUAALYF" +
-    "AADfBQAABgYAACsGAABLBgAAcQYAAIUGAACIBgAAjAYAAJAGAACUBgAAlwYAAJwGAAChBgAArgYAALkGAADbBgAA6AYAAPAGAAD5BgAA/wYA" +
-    "AAYHAAAQBwAAGwcAADIHAABGBwAAVAcAAGQHAAB4BwAAjgcAAKQHAAC9BwAA0QcAAOMHAAD9BwAABAgAAA0IAAACAAAABAAAAAUAAAAGAAAA" +
-    "BwAAAAgAAAAJAAAACgAAAAsAAAAMAAAADQAAAA4AAAAPAAAAEAAAABEAAAASAAAAFgAAAAMAAAAGAAAAAAAAABIAAAAPAAAAAAAAABMAAAAP" +
-    "AAAAdAQAABQAAAAPAAAAfAQAABQAAAAPAAAAhAQAABQAAAAPAAAAjAQAABQAAAAPAAAAlAQAABQAAAAPAAAAnAQAABQAAAAPAAAApAQAABUA" +
-    "AAAPAAAArAQAABYAAAAQAAAAAAAAABcAAAAQAAAAtAQAABgAAAAQAAAAvAQAAAoABwAvAAAAAQABAAAAAAABAAQAIQAAAAEACwAiAAAABgAJ" +
-    "ACMAAAAGAAkAJAAAAAYAAgAlAAAABgAJACcAAAAGAAkAKAAAAAYACQApAAAABgAJACoAAAAGAAkAKwAAAAcAAwAAAAAABwAKABoAAAAHAAAA" +
-    "HAAAAAcAAQAdAAAABwAIAB4AAAAHAAYALAAAAAgAAQAAAAAACQAHAAAAAAAJAAwALQAAAAoAAQAAAAAACgAEACEAAAAKAAsAIgAAAAoABQAm" +
-    "AAAACQAAAAAAAAAIAAAAAAAAAAEAAAAACQAAyQgAAAAAAAAKAAAAAQAAAAEAAAAAAAAAAQAAAAAAAADXCAAAAAAAAAMAAwACAAAARgQAAAcA" +
-    "AAA4AgUAbiAPACEAEhEPAQAAAgACAAEAAABOBAAABAAAAHAQEQAAAA4ABAADAAMAAABTBAAAGwAAABJAMwIVAFQQAAA4ABEAVBAAAG4QDAAA" +
-    "AAoAOAAJAFQSAABuEA4AAgASEg8CbzACACEDCgIPAgAAAQABAAEAAABcBAAABAAAAHAQAAAAAA4AAwACAAIAAABgBAAAQQAAAG8gAQAhACIC" +
-    "BwBwIAsAEgBbEgAAVBIAAG4gFwAhAFQSAABuEA0AAgAMAhIQbiAIAAIAbiAHAAIAbiAGAAIAbiAEAAIAbiADAAIAbiAJAAIAbiAKAAIAEvBu" +
-    "IAUAAgBUEgAAIgAJAHAgEgAQAG4gEAACAFQSAAAaABsAbiAPAAIADgAgAgAADi09AB0BAA4ALAIAAA7wWi4ACgAOAA8BAA48eFtpSzw8PDw8" +
-    "PEyueAAAAQAAAAAAAAABAAAAAgAAAAEAAAADAAAAAQAAAAUAAAABAAAACAAAAAEAAAAKAAAAAQAAAA4AAAABAAAAEAAAAAIAAAAAAAQAAgAA" +
-    "AAcADgAGPGluaXQ+ABRIdG1sQXBwQWN0aXZpdHkuamF2YQABSQABTAAWTGFuZHJvaWQvYXBwL0FjdGl2aXR5OwAZTGFuZHJvaWQvY29udGVu" +
-    "dC9Db250ZXh0OwATTGFuZHJvaWQvb3MvQnVuZGxlOwAXTGFuZHJvaWQvdmlldy9LZXlFdmVudDsAE0xhbmRyb2lkL3ZpZXcvVmlldzsAHExh" +
-    "bmRyb2lkL3dlYmtpdC9XZWJTZXR0aW5nczsAGExhbmRyb2lkL3dlYmtpdC9XZWJWaWV3OwAeTGFuZHJvaWQvd2Via2l0L1dlYlZpZXdDbGll" +
-    "bnQ7ACdMY29tL2V4YW1wbGUvaHRtbGFwcC9IdG1sQXBwQWN0aXZpdHkkMTsAJUxjb20vZXhhbXBsZS9odG1sYXBwL0h0bWxBcHBBY3Rpdml0" +
-    "eTsAI0xkYWx2aWsvYW5ub3RhdGlvbi9FbmNsb3NpbmdNZXRob2Q7AB5MZGFsdmlrL2Fubm90YXRpb24vSW5uZXJDbGFzczsAJExkYWx2aWsv" +
-    "YW5ub3RhdGlvbi9NZXRob2RQYXJhbWV0ZXJzOwASTGphdmEvbGFuZy9TdHJpbmc7AAFWAAJWSQACVkwAAlZaAAFaAANaSUwAA1pMTAALYWNj" +
-    "ZXNzRmxhZ3MACWNhbkdvQmFjawAgZmlsZTovLy9hbmRyb2lkX2Fzc2V0L2luZGV4Lmh0bWwAC2dldFNldHRpbmdzAAZnb0JhY2sAB2xvYWRV" +
-    "cmwABG5hbWUABW5hbWVzAAhvbkNyZWF0ZQAJb25LZXlEb3duABVzZXRBbGxvd0NvbnRlbnRBY2Nlc3MAEnNldEFsbG93RmlsZUFjY2VzcwAM" +
-    "c2V0Q2FjaGVNb2RlAA5zZXRDb250ZW50VmlldwASc2V0RGF0YWJhc2VFbmFibGVkABRzZXREb21TdG9yYWdlRW5hYmxlZAAUc2V0SmF2YVNj" +
-    "cmlwdEVuYWJsZWQAF3NldExvYWRXaXRoT3ZlcnZpZXdNb2RlABJzZXRVc2VXaWRlVmlld1BvcnQAEHNldFdlYlZpZXdDbGllbnQAGHNob3Vs" +
-    "ZE92ZXJyaWRlVXJsTG9hZGluZwAFdmFsdWUAB3dlYlZpZXcAnQF+fkQ4eyJiYWNrZW5kIjoiZGV4IiwiY29tcGlsYXRpb24tbW9kZSI6ImRl" +
-    "YnVnIiwiaGFzLWNoZWNrc3VtcyI6ZmFsc2UsIm1pbi1hcGkiOjIxLCJzaGEtMSI6ImE3YWQxOGE3MDQ2MGI3OTlkMDQ4MmU0OTdjMTA5YTc1" +
-    "YmY3ZjkxZGUiLCJ2ZXJzaW9uIjoiOC4xMC45LWRldiJ9AAINAhkcAUQQgAAgHAEeAgsBLhoVAgwCGQQAHx4AAAEBEoCABLwGEwGcBgABAQIA" +
-    "AhSBgAScBxUEtAcBAdQGAAEAAACtCAAAAgAAALsIAADBCAAA9AgAAAAAAAABAAAAAAAAABIAAADsCAAAEAAAAAAAAAABAAAAAAAAAAEAAAAx" +
-    "AAAAcAAAAAIAAAARAAAANAEAAAMAAAANAAAAeAEAAAQAAAABAAAAFAIAAAUAAAAYAAAAHAIAAAYAAAACAAAA3AIAAAEgAAAFAAAAHAMAAAMg" +
-    "AAAFAAAARgQAAAEQAAAKAAAAdAQAAAIgAAAxAAAAxAQAAAQgAAADAAAArQgAAAAgAAACAAAAyQgAAAMQAAACAAAA7AgAAAYgAAABAAAAAAkA" +
-    "AAAQAAABAAAAGAkAAA=="
-
-/**
- * Pre-compiled minimal resources.arsc (Base64)
- * Maps Resource ID 0x7F010000 to "res/drawable/ic_launcher.png"
- * Package: com.arwora.htmlapp
- */
-private const val RESOURCES_ARSC_B64 =
-    "AgAMAKAAAAByAAAAAQAAABAAAAAYAAAAAQAAAAEAAAAIAAAAIAAAAAEAAAAAY29tLmV4YW1wbGUuaHRtbGFwcAAAAAAAAAAAAAAAAAAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAEAAAABAAAAAQAAAAGAAAAAAABAAAAAAA" +
-    "AAAAAAAAAAAABAAAAGljX2xhdW5jaGVyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAAAAABfAQAAHAAAAAIAAAAkAAAAGAAAAAAAcmVzL2RyYXdhYmxlL2ljX2xhdW5jaGVyLnBuZwAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
-    "AAAA"
-
-private fun generateApkFile(
-    context: Context,
-    htmlUri: Uri,
-    apkName: String,
-    packageName: String,
-    logoUri: Uri?
-): File? {
-    return try {
-        val safeName = apkName.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-        val downloadDir = MediaDownloadUtils.getMainDownloadDir(context, false)
-        val tempUnsignedApk = File(context.cacheDir, "temp_${safeName}_unsigned.apk")
-        val finalSignedApk = File(downloadDir, "${safeName}_v1.0.apk")
-
-        // 1. Read HTML Content
-        val htmlInputStream = context.contentResolver.openInputStream(htmlUri)
-        val htmlBytes = htmlInputStream?.use { it.readBytes() }
-            ?: "<html><body><h1>$apkName</h1></body></html>".toByteArray(Charsets.UTF_8)
-
-        // 2. Read Logo Image Bytes if provided
-        var logoBytes: ByteArray? = null
-        if (logoUri != null) {
-            try {
-                context.contentResolver.openInputStream(logoUri)?.use {
-                    logoBytes = it.readBytes()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-
-        // 3. Load classes.dex (from assets or embedded fallback)
-        var dexBytes: ByteArray? = null
-        try {
-            context.assets.open("template/classes.dex").use { stream ->
-                dexBytes = stream.readBytes()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        if (dexBytes == null || dexBytes!!.isEmpty()) {
-            dexBytes = try {
-                Base64.decode(EMBEDDED_CLASSES_DEX_B64, Base64.DEFAULT)
-            } catch (_: Throwable) {
-                java.util.Base64.getDecoder().decode(EMBEDDED_CLASSES_DEX_B64.trim())
-            }
-        }
-
-        // 4. Encode Binary AndroidManifest.xml using standard AAPT2-compatible encoder
-        val validPackageName = packageName.trim().ifEmpty { "com.arwora.htmlapp" }
-        val validAppName = apkName.trim().ifEmpty { "HTML App" }
-        val axmlBytes = AxmlEncoder.encode(
-            packageName = validPackageName,
-            appName = validAppName,
-            activityClass = "com.arwora.htmlapp.HtmlAppActivity",
-            minSdk = 21,
-            targetSdk = 34
-        )
-
-        // 5. Build Unsigned APK Zip Archive
-        ZipOutputStream(FileOutputStream(tempUnsignedApk)).use { outZip ->
-            outZip.setLevel(ZipOutputStream.DEFLATED)
-            
-            // AndroidManifest.xml (Must be first or early)
-            val manifestEntry = ZipEntry("AndroidManifest.xml")
-            outZip.putNextEntry(manifestEntry)
-            outZip.write(axmlBytes)
-            outZip.closeEntry()
-
-            // classes.dex
-            if (dexBytes != null && dexBytes!!.isNotEmpty()) {
-                val dexEntry = ZipEntry("classes.dex")
-                outZip.putNextEntry(dexEntry)
-                outZip.write(dexBytes!!)
-                outZip.closeEntry()
-            }
-
-            // assets/index.html
-            val assetEntry = ZipEntry("assets/index.html")
-            outZip.putNextEntry(assetEntry)
-            outZip.write(htmlBytes)
-            outZip.closeEntry()
-
-            // 4. Bundle resources.arsc (Maps 0x7f010000 to res/drawable/ic_launcher.png)
-            val arscEntry = ZipEntry("resources.arsc")
-            outZip.putNextEntry(arscEntry)
-            outZip.write(android.util.Base64.decode(RESOURCES_ARSC_B64, android.util.Base64.DEFAULT))
-            outZip.closeEntry()
-
-            // 5. Bundle ic_launcher.png
-            val iconEntry = ZipEntry("res/drawable/ic_launcher.png")
-            outZip.putNextEntry(iconEntry)
-            if (logoBytes != null) {
-                outZip.write(logoBytes!!)
-            } else {
-                // Fallback to app's own icon if no logo provided
-                try {
-                    val defaultIconStream = context.resources.openRawResource(com.arwora.R.mipmap.ic_launcher)
-                    outZip.write(defaultIconStream.readBytes())
-                } catch (e: Exception) {
-                    // Critical fallback: Empty transparent 1x1 png if everything fails
-                    outZip.write(android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", android.util.Base64.DEFAULT))
-                }
-            }
-            outZip.closeEntry()
-        }
-
-        // 6. Sign APK with Google ApkSigner (V1, V2, and V3 schemes)
-        val signSuccess = ApkSignerUtil.signApk(tempUnsignedApk, finalSignedApk, context)
-        tempUnsignedApk.delete()
-
-        val resultFile = if (signSuccess && finalSignedApk.exists()) finalSignedApk else null
-        if (resultFile != null) {
-            MediaDownloadUtils.scanMediaFile(context, resultFile, "application/vnd.android.package-archive")
-        }
-        resultFile
-    } catch (e: Exception) {
-        e.printStackTrace()
-        null
     }
 }

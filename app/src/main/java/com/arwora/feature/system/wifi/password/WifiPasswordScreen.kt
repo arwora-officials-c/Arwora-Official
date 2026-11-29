@@ -502,8 +502,14 @@ private fun WifiOverviewCard(
                             ),
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        val isShizukuActive = activeEngine == PrivilegeEngine.SHIZUKU ||
+                            shizukuStatus == ShizukuUiStatus.ACTIVE_CONNECTED
                         Text(
-                            text = "$totalSaved known network${if (totalSaved == 1) "" else "s"} stored",
+                            text = if (isShizukuActive) {
+                                "$totalSaved known network${if (totalSaved == 1) "" else "s"} • Connected via Shizuku"
+                            } else {
+                                "$totalSaved known network${if (totalSaved == 1) "" else "s"} stored"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -80,13 +80,13 @@ class SplashActivity : ComponentActivity() {
         hasNavigated = true
         handler.removeCallbacks(startExitTransitionRunnable)
         handler.removeCallbacks(safetyNavigateRunnable)
-        startActivity(
-            Intent(this, MainActivity::class.java).apply {
+        com.arwora.ui.motion.ActivityTransitionHelper.startActivityWithTransition(
+            context = this,
+            intent = Intent(this, MainActivity::class.java).apply {
                 putExtra("skip_splash", true)
-            }
+            },
+            useFade = true
         )
-        @Suppress("DEPRECATION")
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
     }
 

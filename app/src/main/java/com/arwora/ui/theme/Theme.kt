@@ -71,7 +71,7 @@ fun NameGenProTheme(
     }
     val targetSecondaryContainer = when {
         whiteTheme -> Color(0xFFF2F4F7)
-        darkTheme -> SurfaceVariant
+        darkTheme -> SecondaryDarkContainer
         else -> Color(0xFFE2E8F0)
     }
 

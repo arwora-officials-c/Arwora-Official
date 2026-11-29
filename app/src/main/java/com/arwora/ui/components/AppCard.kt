@@ -4,6 +4,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,6 +16,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,19 +40,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Unified Design System Tokens matching the Wi-Fi Controller UI/UX language across
+ * Unified Design System Tokens matching the Material 3 Expressive UI/UX language across
  * White, Light, and Dark themes in Arwora Hyper Toolkit.
  */
 object ArworaDesignTokens {
@@ -71,25 +82,43 @@ object ArworaDesignTokens {
         return if (isLight) {
             MaterialTheme.colorScheme.surface
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+            MaterialTheme.colorScheme.surfaceVariant
         }
     }
 
     @Composable
     fun cardBorderColor(): Color {
         val isLight = isLightTheme(MaterialTheme.colorScheme)
-        return MaterialTheme.colorScheme.outline.copy(alpha = if (isLight) 0.28f else 0.45f)
+        return if (isLight) {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+        } else {
+            MaterialTheme.colorScheme.outline
+        }
     }
 
     @Composable
     fun cardBorder(): BorderStroke = BorderStroke(1.dp, cardBorderColor())
 
     @Composable
+    fun innerTileContainerColor(): Color {
+        val isLight = isLightTheme(MaterialTheme.colorScheme)
+        return if (isLight) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        }
+    }
+
+    @Composable
     fun innerTileBorder(): BorderStroke {
         val isLight = isLightTheme(MaterialTheme.colorScheme)
         return BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = if (isLight) 0.22f else 0.35f)
+            if (isLight) {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+            } else {
+                MaterialTheme.colorScheme.outline
+            }
         )
     }
 
@@ -121,6 +150,39 @@ object ArworaMotionTokens {
     fun standardCollapseTransition(): ExitTransition =
         fadeOut(tween(durationMillis = CARD_TOGGLE_DURATION_MS, easing = StandardEasing)) +
             shrinkVertically(tween(durationMillis = CARD_TOGGLE_DURATION_MS, easing = StandardEasing))
+}
+
+/**
+ * GPU-composited spring press scale feedback for clickable cards and interactive pills,
+ * scaling smoothly to [pressedScale] on touch down and springing back to `1f` on release,
+ * with optional subtle haptic tap feedback.
+ */
+fun Modifier.arworaSpringScale(
+    interactionSource: InteractionSource,
+    pressedScale: Float = 0.95f,
+    enableHaptic: Boolean = true
+): Modifier = composed {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(isPressed, enableHaptic) {
+        if (isPressed && enableHaptic) {
+            runCatching {
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+        }
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "arwora_spring_press_scale"
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
 }
 
 /**
@@ -210,12 +272,15 @@ fun ArworaPrimaryPillButton(
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     leadingContent: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .height(height),
+            .height(height)
+            .arworaSpringScale(interactionSource, pressedScale = 0.95f),
         shape = ArworaDesignTokens.PillShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -236,8 +301,8 @@ fun ArworaPrimaryPillButton(
 
 /**
  * Standardized bordered card used throughout Arwora Hyper Toolkit.
- * Ensures consistent 24.dp rounded corners, subtle theme-aware tonal fill,
- * and identical 1.dp outline stroke across White, Light, and Dark themes.
+ * Ensures consistent 24.dp rounded corners, opaque dark surface fill to prevent alpha overdraw,
+ * identical 1.dp outline stroke across White, Light, and Dark themes, and spring press feedback.
  */
 @Composable
 fun AppCard(
@@ -251,9 +316,15 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cardModifier = if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
         modifier
+            .arworaSpringScale(interactionSource, pressedScale = 0.96f)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true, color = MaterialTheme.colorScheme.primary),
+                onClick = onClick
+            )
     } else {
         modifier
     }

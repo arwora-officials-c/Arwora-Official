@@ -269,7 +269,7 @@ fun AppOpsScreen(
                 actions = {
                     if (isAdbConnected) {
                         ArworaPillBadge(
-                            text = if (activePrivilegeEngine == PrivilegeEngine.SHIZUKU) "Shizuku" else "Wireless ADB",
+                            text = if (activePrivilegeEngine == PrivilegeEngine.SHIZUKU) "Connected via Shizuku" else "Wireless ADB",
                             tint = Color(0xFF10B981),
                             showDot = true,
                             modifier = Modifier

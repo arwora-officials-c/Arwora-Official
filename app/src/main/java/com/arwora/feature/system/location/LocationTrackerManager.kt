@@ -20,6 +20,7 @@ object LocationTrackerManager {
 
     private var lastRecordedLocation: Location? = null
     private var locationEntryTime: Long = 0L
+    private var trackingScope: CoroutineScope? = null
     private const val STABILITY_RADIUS_METERS = 50f
     private const val STABILITY_DURATION_MILLIS = 5 * 60 * 1000L // 5 minutes
 
@@ -27,9 +28,12 @@ object LocationTrackerManager {
     fun startTracking(context: Context, repository: LocationLogRepository) {
         if (isTracking) return
         isTracking = true
+        trackingScope?.cancel()
+        trackingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val appContext = context.applicationContext
 
         try {
-            fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+            fusedLocationClient = LocationServices.getFusedLocationProviderClient(appContext)
             val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 60000L)
                 .setMinUpdateIntervalMillis(30000L)
                 .build()
@@ -37,7 +41,7 @@ object LocationTrackerManager {
             locationCallback = object : LocationCallback() {
                 override fun onLocationResult(result: LocationResult) {
                     val location = result.lastLocation ?: return
-                    processLocationFix(context, repository, location)
+                    processLocationFix(repository, location)
                 }
             }
 
@@ -49,11 +53,13 @@ object LocationTrackerManager {
             Log.i(TAG, "Periodic location tracking started successfully.")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start location tracking: ${e.message}", e)
+            trackingScope?.cancel()
+            trackingScope = null
             isTracking = false
         }
     }
 
-    private fun processLocationFix(context: Context, repository: LocationLogRepository, location: Location) {
+    private fun processLocationFix(repository: LocationLogRepository, location: Location) {
         val currentTime = System.currentTimeMillis()
         if (lastRecordedLocation == null) {
             lastRecordedLocation = location
@@ -67,7 +73,7 @@ object LocationTrackerManager {
                 val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
                 val timestampStr = dateFormat.format(Date(currentTime))
 
-                CoroutineScope(Dispatchers.IO).launch {
+                trackingScope?.launch {
                     try {
                         repository.insert(
                             LocationLogEntity(
@@ -79,6 +85,8 @@ object LocationTrackerManager {
                             )
                         )
                         Log.i(TAG, "Recorded stable location log (5+ minutes at same spot): ${location.latitude}, ${location.longitude}")
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.e(TAG, "Error saving location log: ${e.message}")
                     }
@@ -97,6 +105,9 @@ object LocationTrackerManager {
             locationCallback?.let {
                 fusedLocationClient?.removeLocationUpdates(it)
             }
+            locationCallback = null
+            trackingScope?.cancel()
+            trackingScope = null
             isTracking = false
             Log.i(TAG, "Location tracking stopped.")
         } catch (e: Exception) {

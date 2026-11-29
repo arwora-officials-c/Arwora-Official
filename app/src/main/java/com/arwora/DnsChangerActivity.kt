@@ -33,6 +33,8 @@ class DnsChangerActivity : ComponentActivity() {
             val viewModel = app.sharedViewModel
 
             enableEdgeToEdge()
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            com.arwora.ui.motion.ActivityTransitionHelper.applyOpenTransition(this)
             val isSystemDarkNow = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
             ThemeManager.applySystemBarsTheme(
@@ -75,5 +77,10 @@ class DnsChangerActivity : ComponentActivity() {
             android.widget.Toast.makeText(this, "Failed to load DNS Changer", android.widget.Toast.LENGTH_LONG).show()
             finish()
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        com.arwora.ui.motion.ActivityTransitionHelper.applyFinishTransition(this)
     }
 }

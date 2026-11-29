@@ -1,0 +1,418 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/inspector_root_container"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:minWidth="120dp"
+    android:maxWidth="346dp"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:elevation="10dp">
+
+    <!-- Header / Drag Handle & Action Bar -->
+    <LinearLayout
+        android:id="@+id/inspector_header_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/inspector_live_dot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/inspector_title_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="UI Inspector"
+            android:textColor="#F5F3FF"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/inspector_action_strip"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/inspector_crosshair_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="2dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Toggle crosshair node picker"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_crosshair" />
+
+            <ImageButton
+                android:id="@+id/inspector_bounds_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="2dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Toggle layout bounds wireframe"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_bounds" />
+
+            <ImageButton
+                android:id="@+id/inspector_app_info_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="2dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Open inspected App Info"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_info" />
+
+            <ImageButton
+                android:id="@+id/inspector_history_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="2dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Open session history log"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_history" />
+
+            <ImageButton
+                android:id="@+id/inspector_pin_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="2dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Lock or unlock drag position"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_pin" />
+
+            <ImageButton
+                android:id="@+id/inspector_opacity_btn"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="2dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Adjust overlay opacity"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_opacity" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/inspector_minimize_btn"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="2dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Minimize or expand inspector"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_inspector_minimize" />
+
+        <ImageButton
+            android:id="@+id/inspector_close_btn"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close UI inspector"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_inspector_close" />
+    </LinearLayout>
+
+    <!-- Opacity Quick Control Bar -->
+    <LinearLayout
+        android:id="@+id/inspector_opacity_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:text="OPACITY"
+            android:textColor="#A78BFA"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <SeekBar
+            android:id="@+id/inspector_opacity_seekbar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:max="50"
+            android:progress="44" />
+
+        <TextView
+            android:id="@+id/inspector_opacity_value"
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:gravity="end"
+            android:text="94%"
+            android:textColor="#E9D5FF"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Collapsible Inspection Body -->
+    <LinearLayout
+        android:id="@+id/inspector_body_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="vertical">
+
+        <!-- Package Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.06"
+                    android:text="PACKAGE"
+                    android:textColor="#A78BFA"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/inspector_package_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:text="Waiting for app..."
+                    android:textColor="#E2E8F0"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/inspector_copy_pkg_btn"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Copy package name"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_copy" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="5dp"
+            android:background="#262232" />
+
+        <!-- Activity Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.06"
+                    android:text="ACTIVITY"
+                    android:textColor="#60A5FA"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/inspector_activity_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:fontFamily="monospace"
+                    android:maxLines="2"
+                    android:text="Waiting for window..."
+                    android:textColor="#F1F5F9"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/inspector_copy_activity_btn"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Copy activity class name"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_copy" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="5dp"
+            android:background="#262232" />
+
+        <!-- View Class & ID Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/inspector_class_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.05"
+                    android:text="VIEW CLASS • ID"
+                    android:textColor="#34D399"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/inspector_view_id_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:text="Tap or drag crosshair to inspect"
+                    android:textColor="#ECFDF5"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/inspector_copy_id_btn"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Copy view ID"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_copy" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="5dp"
+            android:background="#262232" />
+
+        <!-- Coordinates & Dimensions Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.05"
+                    android:text="TAP COORDS &amp; SIZE"
+                    android:textColor="#38BDF8"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/inspector_coords_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:text="X: —, Y: — • —"
+                    android:textColor="#E0F2FE"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/inspector_copy_coords_btn"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Copy tap coordinates"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_copy" />
+        </LinearLayout>
+
+        <!-- Text / ContentDesc & State Flags Chip -->
+        <LinearLayout
+            android:id="@+id/inspector_details_chip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="9dp"
+            android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/inspector_element_value"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Tap any button or view to inspect"
+                android:textColor="#F8FAFC"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/inspector_flags_value"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="Standby"
+                android:textColor="#C4B5FD"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>

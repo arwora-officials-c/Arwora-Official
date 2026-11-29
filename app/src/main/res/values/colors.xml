@@ -7,9 +7,9 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="dark_surface_bg">#FF0B0B0F</color>
-    <color name="colorSurface">#FF0B0B0F</color>
-    <color name="dark_surface_card">#FF15151C</color>
+    <color name="dark_surface_bg">#FF0F0E13</color>
+    <color name="colorSurface">#FF0F0E13</color>
+    <color name="dark_surface_card">#FF1A1920</color>
     <color name="light_surface_bg">#FFF8F9FA</color>
     <color name="light_surface_card">#FFFFFFFF</color>
     <color name="splash_bg">#FFFFFFFF</color>
@@ -20,10 +20,10 @@
     <color name="card_text_secondary">#FF64748B</color>
     <color name="nav_floating_bg">#FFFFFFFF</color>
     <color name="nav_floating_bg_translucent">#E6FFFFFF</color>
-    <color name="nav_floating_bg_translucent_dark">#E615151C</color>
+    <color name="nav_floating_bg_translucent_dark">#E61A1920</color>
     <color name="nav_floating_stroke">#FFE2E8F0</color>
     <color name="nav_floating_stroke_translucent">#40E2E8F0</color>
-    <color name="nav_floating_stroke_translucent_dark">#2EFFFFFF</color>
+    <color name="nav_floating_stroke_translucent_dark">#FF2A2833</color>
     <color name="nav_active_color">#FF2563EB</color>
     <color name="nav_inactive_color">#FF64748B</color>
     <color name="nav_fab_bg">#FF2563EB</color>

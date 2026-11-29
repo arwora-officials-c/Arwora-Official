@@ -2,6 +2,7 @@ package com.arwora.feature.home.weather
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AcUnit
@@ -40,7 +42,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
 import com.arwora.ui.components.ArworaTonalIconBadge
+import com.arwora.ui.components.WeatherCardShimmerSkeleton
+import com.arwora.ui.components.arworaSpringScale
 import com.arwora.utils.SoundEffectManager
 
 /**
@@ -74,10 +80,13 @@ fun HomeWeatherCard(
     val cardShape = ArworaDesignTokens.CardShape
     val cardBorder = ArworaDesignTokens.cardBorder()
     val cardElevation = CardDefaults.cardElevation(defaultElevation = ArworaDesignTokens.cardElevationDp())
+    val cardInteractionSource = remember { MutableInteractionSource() }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .arworaSpringScale(cardInteractionSource)
+            .clip(cardShape)
             .testTag("home_weather_card"),
         shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = cardBgColor),
@@ -88,7 +97,10 @@ fun HomeWeatherCard(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .clickable {
+                    .clickable(
+                        interactionSource = cardInteractionSource,
+                        indication = ripple(bounded = true, color = MaterialTheme.colorScheme.primary)
+                    ) {
                         SoundEffectManager.playClick()
                         onOpenWeatherHub()
                     }
@@ -135,51 +147,9 @@ fun HomeWeatherCard(
 
 @Composable
 private fun WeatherLoadingPlaceholder() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp)
-            .testTag("home_weather_loading"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ArworaTonalIconBadge(
-                icon = Icons.Default.WbSunny,
-                tint = Color(0xFFF59E0B),
-                size = 48.dp,
-                iconSize = 24.dp,
-                contentDescription = "Loading Weather"
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Live Weather",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Fetching local forecast...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 2.5.dp,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        LinearProgressIndicator(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        )
-    }
+    WeatherCardShimmerSkeleton(
+        modifier = Modifier.testTag("home_weather_loading")
+    )
 }
 
 @Composable
@@ -406,7 +376,6 @@ private fun WeatherContentBody(
                     modifier = Modifier.testTag("home_weather_temperature")
                 )
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -416,13 +385,16 @@ private fun WeatherContentBody(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("home_weather_condition")
+                        modifier = Modifier
+                            .alignByBaseline()
+                            .testTag("home_weather_condition")
                     )
                     Text(
                         text = "• Feels ${data.feelsLikeCelsius}°C",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 1
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        modifier = Modifier.alignByBaseline()
                     )
                 }
             }
@@ -450,7 +422,7 @@ private fun WeatherContentBody(
         // 3. Bottom Strip: Symmetric 3-column metrics with 1.dp vertical dividers
         Surface(
             shape = ArworaDesignTokens.InnerTileShape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+            color = ArworaDesignTokens.innerTileContainerColor(),
             border = ArworaDesignTokens.innerTileBorder(),
             modifier = Modifier
                 .fillMaxWidth()

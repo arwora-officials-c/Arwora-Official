@@ -26,7 +26,9 @@ class QrScannerActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+        com.arwora.ui.motion.ActivityTransitionHelper.applyOpenTransition(this)
 
         try {
             val app = application as? NameGenApplication
@@ -65,5 +67,10 @@ class QrScannerActivity : ComponentActivity() {
             Toast.makeText(this, "Unable to open QR & Barcode Scanner", Toast.LENGTH_LONG).show()
             finish()
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        com.arwora.ui.motion.ActivityTransitionHelper.applyFinishTransition(this)
     }
 }

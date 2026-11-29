@@ -79,6 +79,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
 import com.arwora.ui.components.ArworaTonalIconBadge
+import com.arwora.ui.components.WeatherHubShimmerSkeleton
+import com.arwora.ui.screens.AnimatedListItem
 import com.arwora.utils.SoundEffectManager
 import kotlin.math.roundToInt
 
@@ -175,17 +177,11 @@ fun WeatherHubScreen(
         ) {
             when (val state = uiState) {
                 is ProWeatherUiState.Loading -> {
-                    Column(
+                    WeatherHubShimmerSkeleton(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Loading Pro Weather Hub...")
-                    }
+                            .widthIn(max = 720.dp)
+                            .align(Alignment.TopCenter)
+                    )
                 }
 
                 is ProWeatherUiState.Error -> {
@@ -230,7 +226,7 @@ fun WeatherHubScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         // Multi-City Quick Switcher Bar
-                        item {
+                        item(key = "city_switcher", contentType = "city_switcher") {
                             CitySwitcherStrip(
                                 savedCities = bundle.savedCities,
                                 activeCityId = bundle.activeCityId,
@@ -241,18 +237,20 @@ fun WeatherHubScreen(
                         }
 
                         if (state.isRefreshing) {
-                            item {
+                            item(key = "refresh_bar", contentType = "refresh_bar") {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
                         }
 
                         // Hero Summary Card
-                        item {
-                            WeatherHubHeroCard(bundle = bundle)
+                        item(key = "weather_hero", contentType = "weather_hero") {
+                            AnimatedListItem(index = 0) {
+                                WeatherHubHeroCard(bundle = bundle)
+                            }
                         }
 
                         // 5-Module Navigation Tabs
-                        item {
+                        item(key = "module_tabs", contentType = "module_tabs") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -275,24 +273,38 @@ fun WeatherHubScreen(
 
                         when (selectedModuleIndex) {
                             0 -> {
-                                item { ProCoreMetricsGrid(current = bundle.current) }
+                                item(key = "core_metrics", contentType = "core_metrics") {
+                                    AnimatedListItem(index = 1) {
+                                        ProCoreMetricsGrid(current = bundle.current)
+                                    }
+                                }
                                 if (bundle.hourly24.isNotEmpty()) {
-                                    item { HourlyForecastCurveCard(hourly = bundle.hourly24) }
+                                    item(key = "hourly_curve", contentType = "hourly_curve") {
+                                        AnimatedListItem(index = 2) {
+                                            HourlyForecastCurveCard(hourly = bundle.hourly24)
+                                        }
+                                    }
                                 }
                                 if (bundle.daily14.isNotEmpty()) {
-                                    item { ExtendedForecastCard(daily14 = bundle.daily14) }
+                                    item(key = "daily_forecast", contentType = "daily_forecast") {
+                                        AnimatedListItem(index = 3) {
+                                            ExtendedForecastCard(daily14 = bundle.daily14)
+                                        }
+                                    }
                                 }
-                                item {
-                                    WeatherRadarMapCard(
-                                        latitude = bundle.current.latitude,
-                                        longitude = bundle.current.longitude,
-                                        localityName = bundle.current.localityName,
-                                        radarPath = bundle.rainViewerRadarPath
-                                    )
+                                item(key = "radar_map", contentType = "radar_map") {
+                                    AnimatedListItem(index = 4) {
+                                        WeatherRadarMapCard(
+                                            latitude = bundle.current.latitude,
+                                            longitude = bundle.current.longitude,
+                                            localityName = bundle.current.localityName,
+                                            radarPath = bundle.rainViewerRadarPath
+                                        )
+                                    }
                                 }
                             }
                             1 -> {
-                                item {
+                                item(key = "smart_alerts", contentType = "smart_alerts") {
                                     WeatherSmartAlertsSection(
                                         settings = alertSettings,
                                         liveAlerts = liveAlerts,
@@ -303,13 +315,17 @@ fun WeatherHubScreen(
                                 }
                             }
                             2 -> {
-                                item { WeatherPlannerFarmSection(bundle = bundle) }
+                                item(key = "planner_farm", contentType = "planner_farm") {
+                                    WeatherPlannerFarmSection(bundle = bundle)
+                                }
                             }
                             3 -> {
-                                item { WeatherHealthComfortSection(bundle = bundle) }
+                                item(key = "health_comfort", contentType = "health_comfort") {
+                                    WeatherHealthComfortSection(bundle = bundle)
+                                }
                             }
                             4 -> {
-                                item {
+                                item(key = "pro_utilities", contentType = "pro_utilities") {
                                     WeatherProUtilitiesSection(
                                         bundle = bundle,
                                         isSpeaking = isSpeaking,
@@ -320,7 +336,9 @@ fun WeatherHubScreen(
                             }
                         }
 
-                        item { Spacer(modifier = Modifier.height(24.dp)) }
+                        item(key = "bottom_spacer", contentType = "spacer") {
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
                     }
                 }
             }
@@ -594,11 +612,15 @@ private fun HourlyForecastCurveCard(hourly: List<HourlyWeatherPoint>) {
             }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(hourly) { h ->
+                items(
+                    items = hourly,
+                    key = { it.isoTime },
+                    contentType = { "hourly_weather_tile" }
+                ) { h ->
                     val visual = resolveWeatherVisual(h.conditionType, h.isDay)
                     Surface(
                         shape = ArworaDesignTokens.InnerTileShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+                        color = ArworaDesignTokens.innerTileContainerColor(),
                         border = ArworaDesignTokens.innerTileBorder()
                     ) {
                         Column(
@@ -671,44 +693,46 @@ private fun ExtendedForecastCard(daily14: List<DailyWeatherPoint>) {
                     modifier = Modifier.testTag("weather_forecast_tab_14d")
                 )
             }
-            shownDays.forEach { day ->
+            shownDays.forEachIndexed { idx, day ->
                 val visual = resolveWeatherVisual(day.conditionType, true)
-                Surface(
-                    shape = ArworaDesignTokens.InnerTileShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
-                    border = ArworaDesignTokens.innerTileBorder(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                AnimatedListItem(index = idx) {
+                    Surface(
+                        shape = ArworaDesignTokens.InnerTileShape,
+                        color = ArworaDesignTokens.innerTileContainerColor(),
+                        border = ArworaDesignTokens.innerTileBorder(),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = day.dayLabel,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1.2f)
-                        )
-                        Icon(
-                            imageVector = visual.icon,
-                            contentDescription = day.conditionLabel,
-                            tint = visual.tint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${day.precipitationProbabilityMax}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF38BDF8),
-                            modifier = Modifier.width(36.dp)
-                        )
-                        Text(
-                            text = "${day.highTempCelsius}° / ${day.lowTempCelsius}°",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = day.dayLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1.2f)
+                            )
+                            Icon(
+                                imageVector = visual.icon,
+                                contentDescription = day.conditionLabel,
+                                tint = visual.tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${day.precipitationProbabilityMax}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF38BDF8),
+                                modifier = Modifier.width(36.dp)
+                            )
+                            Text(
+                                text = "${day.highTempCelsius}° / ${day.lowTempCelsius}°",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -757,7 +781,7 @@ private fun CitySearchDialog(
                     Surface(
                         onClick = { onSelectCity(city) },
                         shape = ArworaDesignTokens.InnerTileShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                        color = ArworaDesignTokens.innerTileContainerColor(),
                         border = ArworaDesignTokens.innerTileBorder(),
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -262,7 +262,7 @@ fun ArworaConnectScreen(
                 .testTag("connect_hub_list")
         ) {
             // 0. Zero-Config Nearby Devices Radar Banner & List
-            item {
+            item(key = "connect_nearby_radar", contentType = "nearby_radar") {
                 NearbyDevicesRadarCard(
                     nearbyPeers = visibleNearbyPeers,
                     isScanning = isNearbyScanning,
@@ -273,7 +273,7 @@ fun ArworaConnectScreen(
             }
 
             // 1. My Device Identity & Pairing Card
-            item {
+            item(key = "connect_identity_card", contentType = "identity_card") {
                 Card(
                     shape = ArworaDesignTokens.CardShape,
                     colors = CardDefaults.cardColors(containerColor = ArworaDesignTokens.cardContainerColor()),
@@ -322,7 +322,7 @@ fun ArworaConnectScreen(
                         // Pairing Code & Auto-Reconnect Row
                         Surface(
                             shape = ArworaDesignTokens.InnerTileShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+                            color = ArworaDesignTokens.innerTileContainerColor(),
                             border = ArworaDesignTokens.innerTileBorder(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -410,7 +410,7 @@ fun ArworaConnectScreen(
                         // Auto-Reconnect Background Toggle
                         Surface(
                             shape = ArworaDesignTokens.InnerTileShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.14f),
+                            color = ArworaDesignTokens.innerTileContainerColor(),
                             border = ArworaDesignTokens.innerTileBorder(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -442,7 +442,7 @@ fun ArworaConnectScreen(
             }
 
             // 1b. Arwora Connect Settings Configuration Panel (P2P Message Auto-Delete)
-            item {
+            item(key = "connect_settings_panel", contentType = "settings_panel") {
                 ArworaConnectSettingsPanel(
                     policy = messageRetentionPolicy,
                     lastSelectedDuration = lastRetentionDuration,
@@ -452,7 +452,7 @@ fun ArworaConnectScreen(
             }
 
             // 2. Send / Receive Action Card
-            item {
+            item(key = "connect_send_receive", contentType = "send_receive_card") {
                 val selectedConnected = connectedPeers.filter { it.isSelectedForSend }
                 Card(
                     shape = ArworaDesignTokens.CardShape,
@@ -521,7 +521,7 @@ fun ArworaConnectScreen(
             }
 
             // 3. Connected & Trusted Peers Section
-            item {
+            item(key = "connect_peers_header", contentType = "section_header") {
                 Text(
                     text = "Paired & Connected Devices (${peers.size})",
                     style = MaterialTheme.typography.titleSmall,
@@ -532,7 +532,7 @@ fun ArworaConnectScreen(
             }
 
             if (peers.isEmpty()) {
-                item {
+                item(key = "connect_peers_empty", contentType = "empty_card") {
                     Card(
                         shape = ArworaDesignTokens.CardShape,
                         colors = CardDefaults.cardColors(containerColor = ArworaDesignTokens.cardContainerColor()),
@@ -557,7 +557,11 @@ fun ArworaConnectScreen(
                     }
                 }
             } else {
-                items(peers, key = { it.peer.deviceId }) { peerUi ->
+                items(
+                    items = peers,
+                    key = { it.peer.deviceId },
+                    contentType = { "connect_peer_card" }
+                ) { peerUi ->
                     PeerSessionCard(
                         peerUi = peerUi,
                         unreadChatCount = unreadChatCounts[peerUi.peer.deviceId] ?: 0,
@@ -572,7 +576,7 @@ fun ArworaConnectScreen(
 
             // 4. Transfer Activity Feed
             if (transfers.isNotEmpty()) {
-                item {
+                item(key = "connect_transfers_header", contentType = "section_header") {
                     Text(
                         text = "Transfer Activity (${transfers.size})",
                         style = MaterialTheme.typography.titleSmall,
@@ -581,7 +585,11 @@ fun ArworaConnectScreen(
                         modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp)
                     )
                 }
-                items(transfers, key = { it.id }) { transfer ->
+                items(
+                    items = transfers,
+                    key = { it.id },
+                    contentType = { "transfer_activity_card" }
+                ) { transfer ->
                     TransferActivityCard(transfer = transfer)
                 }
             }

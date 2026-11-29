@@ -67,10 +67,10 @@ object ThemeManager {
             ThemeMode.DARK -> ThemeConfig(
                 mode = ThemeMode.DARK,
                 isDark = true,
-                rootBackgroundColor = Color(0xFF0B0B0F),
-                headerBackgroundColor = Color(0xFF0B0B0F),
-                statusBarColorInt = AndroidColor.parseColor("#0B0B0F"),
-                navigationBarColorInt = AndroidColor.parseColor("#0B0B0F"),
+                rootBackgroundColor = Color(0xFF0F0E13),
+                headerBackgroundColor = Color(0xFF0F0E13),
+                statusBarColorInt = AndroidColor.parseColor("#0F0E13"),
+                navigationBarColorInt = AndroidColor.parseColor("#0F0E13"),
                 isLightStatusBar = false,
                 isLightNavigationBar = false
             )
@@ -79,10 +79,10 @@ object ThemeManager {
                     ThemeConfig(
                         mode = ThemeMode.SYSTEM,
                         isDark = true,
-                        rootBackgroundColor = Color(0xFF0B0B0F),
-                        headerBackgroundColor = Color(0xFF0B0B0F),
-                        statusBarColorInt = AndroidColor.parseColor("#0B0B0F"),
-                        navigationBarColorInt = AndroidColor.parseColor("#0B0B0F"),
+                        rootBackgroundColor = Color(0xFF0F0E13),
+                        headerBackgroundColor = Color(0xFF0F0E13),
+                        statusBarColorInt = AndroidColor.parseColor("#0F0E13"),
+                        navigationBarColorInt = AndroidColor.parseColor("#0F0E13"),
                         isLightStatusBar = false,
                         isLightNavigationBar = false
                     )

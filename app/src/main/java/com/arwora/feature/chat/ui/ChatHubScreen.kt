@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -88,11 +88,14 @@ import com.arwora.feature.chat.model.ChatThread
 import com.arwora.feature.chat.model.MessageDeliveryStatus
 import com.arwora.feature.chat.model.NearChatPeer
 import com.arwora.feature.chat.model.NearDiscoverySource
+import com.arwora.ui.components.AppCard
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
 import com.arwora.ui.components.ArworaTonalIconBadge
+import com.arwora.ui.components.PeerScanShimmerSkeleton
 import com.arwora.ui.components.PinAuthDialog
 import com.arwora.ui.components.PinSetupDialog
+import com.arwora.ui.screens.AnimatedListItem
 import com.arwora.utils.AppLockerManager
 import com.arwora.utils.SoundEffectManager
 import java.text.SimpleDateFormat
@@ -345,7 +348,7 @@ fun ChatHubScreen(
             ) {
                 // Hidden Vault lock / PIN bar when inside Vault tab
                 if (activeTab == ChatHubTab.VAULT) {
-                    item {
+                    item(key = "vault_header_card", contentType = "vault_banner") {
                         Card(
                             shape = ArworaDesignTokens.CardShape,
                             colors = CardDefaults.cardColors(containerColor = ArworaDesignTokens.cardContainerColor()),
@@ -399,7 +402,7 @@ fun ChatHubScreen(
 
                 // Near Chat Offline P2P Radar Section
                 if (activeTab == ChatHubTab.NEAR_CHAT) {
-                    item {
+                    item(key = "near_chat_radar", contentType = "near_radar") {
                         NearChatRadarCard(
                             isScanning = isNearScanning,
                             radarStatus = radarStatus,
@@ -419,30 +422,42 @@ fun ChatHubScreen(
                     }
 
                     if (nearPeers.isEmpty()) {
-                        item {
-                            ChatEmptyCard(
-                                title = "No Nearby Devices Yet",
-                                subtitle = "Scan nearby to detect devices over Wi-Fi Direct, Bluetooth LE, or local LAN sockets with zero internet."
-                            )
+                        if (isNearScanning) {
+                            item(key = "near_chat_shimmer", contentType = "peer_scan_shimmer") {
+                                PeerScanShimmerSkeleton(count = 2, useInnerTileStyle = false)
+                            }
+                        } else {
+                            item(key = "near_chat_empty", contentType = "empty_card") {
+                                ChatEmptyCard(
+                                    title = "No Nearby Devices Yet",
+                                    subtitle = "Scan nearby to detect devices over Wi-Fi Direct, Bluetooth LE, or local LAN sockets with zero internet."
+                                )
+                            }
                         }
                     } else {
-                        items(nearPeers, key = { "near_${it.id}" }) { peer ->
-                            NearPeerCard(
-                                peer = peer,
-                                onConnectClick = {
-                                    SoundEffectManager.playClick()
-                                    vm.connectAndOpenNearPeer(peer) { thread ->
-                                        onOpenThread(thread.id)
+                        itemsIndexed(
+                            items = nearPeers,
+                            key = { _, peer -> "near_${peer.id}" },
+                            contentType = { _, _ -> "near_peer_card" }
+                        ) { idx, peer ->
+                            AnimatedListItem(index = idx) {
+                                NearPeerCard(
+                                    peer = peer,
+                                    onConnectClick = {
+                                        SoundEffectManager.playClick()
+                                        vm.connectAndOpenNearPeer(peer) { thread ->
+                                            onOpenThread(thread.id)
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
 
                 // Global message content search matches
                 if (searchQuery.isNotBlank() && globalMatchedMessages.isNotEmpty()) {
-                    item {
+                    item(key = "global_search_header", contentType = "section_header") {
                         Text(
                             text = "Matching Messages (${globalMatchedMessages.size})",
                             style = MaterialTheme.typography.labelLarge,
@@ -450,30 +465,35 @@ fun ChatHubScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    items(globalMatchedMessages.take(8), key = { "gmsg_${it.id}" }) { msg ->
+                    itemsIndexed(
+                        items = globalMatchedMessages.take(8),
+                        key = { _, msg -> "gmsg_${msg.id}" },
+                        contentType = { _, _ -> "global_msg_match" }
+                    ) { idx, msg ->
                         val parent = allThreads.firstOrNull { it.id == msg.threadId }
-                        Card(
-                            onClick = {
-                                parent?.let { handleThreadClick(it) } ?: onOpenThread(msg.threadId)
-                            },
-                            shape = ArworaDesignTokens.InnerTileShape,
-                            colors = CardDefaults.cardColors(containerColor = ArworaDesignTokens.cardContainerColor()),
-                            border = ArworaDesignTokens.innerTileBorder(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(
-                                    text = parent?.title ?: msg.senderName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = msg.displaySummary(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        AnimatedListItem(index = idx) {
+                            AppCard(
+                                onClick = {
+                                    parent?.let { handleThreadClick(it) } ?: onOpenThread(msg.threadId)
+                                },
+                                shape = ArworaDesignTokens.InnerTileShape,
+                                borderColor = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = parent?.title ?: msg.senderName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = msg.displaySummary(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -482,7 +502,7 @@ fun ChatHubScreen(
                 // Conversations List
                 if (activeTab != ChatHubTab.NEAR_CHAT) {
                     if (filteredThreads.isEmpty()) {
-                        item {
+                        item(key = "threads_empty_${activeTab.name}", contentType = "empty_card") {
                             ChatEmptyCard(
                                 title = when (activeTab) {
                                     ChatHubTab.ARCHIVED -> "No Archived Chats"
@@ -497,20 +517,26 @@ fun ChatHubScreen(
                             )
                         }
                     } else {
-                        items(filteredThreads, key = { it.id }) { thread ->
-                            ChatThreadListCard(
-                                thread = thread,
-                                onClick = { handleThreadClick(thread) },
-                                onToggleLock = {
-                                    requestProtectedAccess { vm.toggleThreadLock(thread.id) }
-                                },
-                                onToggleHidden = {
-                                    requestProtectedAccess { vm.toggleThreadHidden(thread.id) }
-                                },
-                                onToggleArchive = { vm.toggleThreadArchive(thread.id) },
-                                onToggleMute = { vm.toggleThreadMute(thread.id) },
-                                onDelete = { vm.deleteThread(thread.id) }
-                            )
+                        itemsIndexed(
+                            items = filteredThreads,
+                            key = { _, thread -> thread.id },
+                            contentType = { _, _ -> "chat_thread_card" }
+                        ) { idx, thread ->
+                            AnimatedListItem(index = idx) {
+                                ChatThreadListCard(
+                                    thread = thread,
+                                    onClick = { handleThreadClick(thread) },
+                                    onToggleLock = {
+                                        requestProtectedAccess { vm.toggleThreadLock(thread.id) }
+                                    },
+                                    onToggleHidden = {
+                                        requestProtectedAccess { vm.toggleThreadHidden(thread.id) }
+                                    },
+                                    onToggleArchive = { vm.toggleThreadArchive(thread.id) },
+                                    onToggleMute = { vm.toggleThreadMute(thread.id) },
+                                    onDelete = { vm.deleteThread(thread.id) }
+                                )
+                            }
                         }
                     }
                 }

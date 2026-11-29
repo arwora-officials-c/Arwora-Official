@@ -262,15 +262,25 @@ class ChatHubFeatureTest {
     @Test
     fun chatHubAndThreadUiSupportCreationTabsSettingsAndLongPressActions() {
         val vm = ChatHubViewModel(context)
+        val showThreadScreen = androidx.compose.runtime.mutableStateOf(false)
+        val selectedThreadId = androidx.compose.runtime.mutableStateOf("")
 
         composeTestRule.setContent {
             NameGenProTheme(darkTheme = true) {
-                ChatHubScreen(
-                    onBack = {},
-                    onOpenThread = { vm.openThread(it) },
-                    onOpenAppLocker = {},
-                    vm = vm
-                )
+                if (!showThreadScreen.value) {
+                    ChatHubScreen(
+                        onBack = {},
+                        onOpenThread = { vm.openThread(it) },
+                        onOpenAppLocker = {},
+                        vm = vm
+                    )
+                } else {
+                    ChatThreadScreen(
+                        threadId = selectedThreadId.value,
+                        onBack = { showThreadScreen.value = false },
+                        vm = vm
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -285,6 +295,7 @@ class ChatHubFeatureTest {
         composeTestRule.onNodeWithTag("new_chat_confirm_btn").assertIsEnabled().performClick()
 
         composeTestRule.waitUntil(5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
             vm.allThreads.value.any { it.title == "Jordan" }
         }
         composeTestRule.waitForIdle()
@@ -313,21 +324,15 @@ class ChatHubFeatureTest {
         val threadId = vm.allThreads.value.first { it.title == "Jordan" }.id
 
         // Now test ChatThreadScreen sending + long press message actions
-        composeTestRule.setContent {
-            NameGenProTheme(darkTheme = true) {
-                ChatThreadScreen(
-                    threadId = threadId,
-                    onBack = {},
-                    vm = vm
-                )
-            }
-        }
+        selectedThreadId.value = threadId
+        showThreadScreen.value = true
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("chat_composer_input").performTextInput("Hello encrypted world")
         composeTestRule.onNodeWithTag("chat_composer_send_btn").performClick()
 
         composeTestRule.waitUntil(5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
             vm.activeMessages.value.any { it.text == "Hello encrypted world" }
         }
         composeTestRule.waitForIdle()
@@ -340,6 +345,7 @@ class ChatHubFeatureTest {
         composeTestRule.onNodeWithTag("action_react_🔥").performClick()
 
         composeTestRule.waitUntil(5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
             vm.activeMessages.value.firstOrNull { it.id == msgId }?.reactions?.get("🔥")?.isNotEmpty() == true
         }
     }

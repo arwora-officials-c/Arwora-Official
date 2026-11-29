@@ -61,11 +61,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.arwora.feature.home.weather.HomeWeatherCard
 import com.arwora.feature.home.weather.HomeWeatherViewModel
+import com.arwora.ui.components.AppCard
 import com.arwora.ui.components.AppLogo
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
+import com.arwora.ui.components.ArworaPrimaryPillButton
 import com.arwora.ui.components.ArworaTonalIconBadge
+import com.arwora.ui.components.arworaSpringScale
 import com.arwora.ui.MainViewModel
+import com.arwora.ui.motion.ActivityTransitionHelper
 import com.arwora.ui.navigation.LocalMainTabNavigator
 import com.arwora.ui.navigation.Screen
 import com.arwora.utils.SoundEffectManager
@@ -104,6 +108,7 @@ val allGlobalTools = listOf(
     GlobalToolItem("App Manager & APK Backup", "System", "Extract installed APK packages and view package components", Icons.Default.Apps, Screen.AppList.route, listOf("apps", "manager", "apk", "backup", "package")),
     GlobalToolItem("Smart Screen-Off Optimizer", "System", "Automated background cleanup routines on device screen-off events", Icons.Default.Bedtime, Screen.ScreenOffOptimizer.route, listOf("screen", "off", "optimizer", "sleep", "battery", "automation", "cleaner")),
     GlobalToolItem("Shell Terminal Console", "System", "Interactive command prompt for ADB, local shell and scripts", Icons.Default.Terminal, Screen.SystemDashboard.route, listOf("shell", "terminal", "bash", "command", "root")),
+    GlobalToolItem("UI & Activity Inspector", "System", "Inspect active Activity name & clicked UI button/element names in a floating menu", Icons.Default.ManageSearch, Screen.SystemDashboard.route, listOf("ui", "inspector", "activity", "view", "id", "overlay", "floating", "debug")),
     GlobalToolItem("Arwora Connect", "System", "Offline P2P file sharing with trusted auto-accept & multi-device sync", Icons.Default.Hub, Screen.ArworaConnect.route, listOf("connect", "p2p", "share", "transfer", "qr", "offline", "wifi", "peer")),
     GlobalToolItem("Chat Hub", "Social", "Encrypted offline Near Chat, Ghost Mode, Vault, voice notes & scheduled messaging", Icons.Default.Forum, Screen.ChatHub.route, listOf("chat", "messenger", "vault", "ghost", "near", "p2p", "voice", "message")),
     GlobalToolItem("Pro Weather Hub", "Utility", "14-day forecast, rain radar, farming & sports planner, smart alerts & Bangla voice", Icons.Default.WbSunny, Screen.WeatherHub.route, listOf("weather", "rain", "radar", "forecast", "temperature", "alerts", "farming", "cricket")),
@@ -267,7 +272,7 @@ fun HomeScreen(
             .testTag("home_screen_list"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
+        item(key = "home_header", contentType = "header") {
             AnimatedListItem(index = 0) {
                 Column {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -297,13 +302,16 @@ fun HomeScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val chatBtnInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             IconButton(
                                 onClick = {
                                     SoundEffectManager.playClick()
                                     navController.navigate(Screen.ChatHub.route)
                                 },
+                                interactionSource = chatBtnInteraction,
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
+                                    .arworaSpringScale(chatBtnInteraction, pressedScale = 0.92f)
                                     .clip(ArworaDesignTokens.IconBadgeShape)
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                     .border(
@@ -321,13 +329,16 @@ fun HomeScreen(
                                 )
                             }
 
+                            val historyBtnInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                             IconButton(
                                 onClick = {
                                     SoundEffectManager.playClick()
                                     navController.navigate(Screen.DownloadHistory.route)
                                 },
+                                interactionSource = historyBtnInteraction,
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
+                                    .arworaSpringScale(historyBtnInteraction, pressedScale = 0.92f)
                                     .clip(ArworaDesignTokens.IconBadgeShape)
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                                     .border(
@@ -357,7 +368,7 @@ fun HomeScreen(
         }
 
         // ==================== LIVE WEATHER ====================
-        item {
+        item(key = "home_weather", contentType = "weather_card") {
             AnimatedListItem(index = 1) {
                 HomeWeatherCard(
                     uiState = weatherUiState,
@@ -378,16 +389,13 @@ fun HomeScreen(
         }
 
         // ==================== ALL QR & BARCODE SCANNER ====================
-        item {
+        item(key = "home_qr", contentType = "qr_card") {
             AnimatedListItem(index = 2) {
                 HomeQrScannerCard(
                     onOpenScanner = {
                         try {
                             val intent = Intent(context, com.arwora.QrScannerActivity::class.java)
-                            if (context !is android.app.Activity) {
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(intent)
+                            ActivityTransitionHelper.startActivityWithTransition(context, intent)
                         } catch (e: Exception) {
                             Log.e("HomeScreen", "Failed to open QrScannerActivity", e)
                             Toast.makeText(context, "Unable to open QR & Barcode Scanner", Toast.LENGTH_SHORT).show()
@@ -398,7 +406,7 @@ fun HomeScreen(
         }
 
         // ==================== SCREEN ACTIVITY ====================
-        item {
+        item(key = "home_wellbeing", contentType = "wellbeing_card") {
             AnimatedListItem(index = 3) {
                 CompactWellbeingDashboardCard(
                     summary = wellbeingSummary ?: WellbeingSummary(),
@@ -419,21 +427,17 @@ fun HomeScreen(
         }
 
         // ==================== FEATURED BANNER ====================
-        item {
+        item(key = "home_featured", contentType = "featured_cards") {
             AnimatedListItem(index = 4) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Card(
+                    AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("home_chat_hub_card"),
                         onClick = {
                             SoundEffectManager.playClick()
                             navController.navigate(Screen.ChatHub.route)
-                        },
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                        border = cardBorder,
-                        elevation = cardElevation
+                        }
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Row(
@@ -465,36 +469,24 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(14.dp))
-                            Button(
+                            ArworaPrimaryPillButton(
+                                text = "Open Chat Hub",
                                 onClick = {
                                     SoundEffectManager.playClick()
                                     navController.navigate(Screen.ChatHub.route)
                                 },
-                                shape = ArworaDesignTokens.PillShape,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("home_open_chat_hub_btn")
-                            ) {
-                                Text(
-                                    text = "Open Chat Hub",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                                height = 48.dp,
+                                modifier = Modifier.testTag("home_open_chat_hub_btn")
+                            )
                         }
                     }
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                    AppCard(
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             SoundEffectManager.playClick()
                             navController.navigate(Screen.AppOps.route)
-                        },
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                        border = cardBorder,
-                        elevation = cardElevation
+                        }
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -544,7 +536,7 @@ fun HomeScreen(
         }
 
         // ==================== SEARCH & SMART TOOLS GRID ====================
-        item {
+        item(key = "home_search_bar", contentType = "search_bar") {
             AnimatedListItem(index = 4) {
                 OutlinedTextField(
                     value = searchQuery,
@@ -580,7 +572,7 @@ fun HomeScreen(
                 tool.keywords.any { it.lowercase().contains(q) }
             }
 
-            item {
+            item(key = "home_search_header", contentType = "section_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -598,7 +590,7 @@ fun HomeScreen(
             }
 
             if (matchedTools.isEmpty()) {
-                item {
+                item(key = "home_search_empty", contentType = "empty_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = cardShape,
@@ -637,20 +629,19 @@ fun HomeScreen(
                     }
                 }
             } else {
-                items(matchedTools) { tool ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                items(
+                    items = matchedTools,
+                    key = { "search_${it.route}" },
+                    contentType = { "search_result_card" }
+                ) { tool ->
+                    AppCard(
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             SoundEffectManager.playClick()
                             if (tabNavigator?.invoke(tool.route) != true) {
                                 navController.navigate(tool.route)
                             }
-                        },
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                        border = cardBorder,
-                        elevation = cardElevation
+                        }
                     ) {
                         Row(
                             modifier = Modifier
@@ -693,7 +684,7 @@ fun HomeScreen(
                 }
             }
         } else {
-            item {
+            item(key = "home_quick_header", contentType = "section_header") {
                 AnimatedListItem(index = 5) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -727,26 +718,25 @@ fun HomeScreen(
             val filteredFeatures = suggestedFeatures
             val featurePairs = filteredFeatures.chunked(2)
 
-            itemsIndexed(featurePairs) { index, pair ->
+            itemsIndexed(
+                items = featurePairs,
+                key = { _, pair -> "pair_${pair.joinToString("_") { it.route }}" },
+                contentType = { _, _ -> "quick_tool_row" }
+            ) { index, pair ->
                 AnimatedListItem(index = index + 4) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         pair.forEach { feature ->
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f),
+                            AppCard(
+                                modifier = Modifier.weight(1f),
                                 onClick = {
                                     SoundEffectManager.playClick()
                                     if (tabNavigator?.invoke(feature.route) != true) {
                                         navController.navigate(feature.route)
                                     }
-                                },
-                                shape = cardShape,
-                                colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                                border = cardBorder,
-                                elevation = cardElevation
+                                }
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -755,23 +745,23 @@ fun HomeScreen(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.Start
                                 ) {
-                                ArworaTonalIconBadge(
-                                    icon = feature.icon,
-                                    contentDescription = feature.title,
-                                    size = 42.dp,
-                                    iconSize = 21.dp
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = feature.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                    ArworaTonalIconBadge(
+                                        icon = feature.icon,
+                                        contentDescription = feature.title,
+                                        size = 42.dp,
+                                        iconSize = 21.dp
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = feature.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
-                    }
                     if (pair.size == 1) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
@@ -780,7 +770,7 @@ fun HomeScreen(
         }
     }
 
-    item {
+    item(key = "home_bottom_spacer", contentType = "spacer") {
         Spacer(modifier = Modifier.height(92.dp))
         Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }

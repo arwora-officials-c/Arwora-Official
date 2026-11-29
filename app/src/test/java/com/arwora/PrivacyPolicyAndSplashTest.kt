@@ -161,7 +161,7 @@ class PrivacyPolicyAndSplashTest {
     @Test
     fun dashboardThemeColorsStayAlignedForDarkSurface() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val expectedDarkInt = android.graphics.Color.parseColor("#0B0B0F")
+        val expectedDarkInt = android.graphics.Color.parseColor("#0F0E13")
         assertEquals(expectedDarkInt, ContextCompat.getColor(context, R.color.dark_surface_bg))
 
         val darkConfig = ThemeManager.getThemeConfig(

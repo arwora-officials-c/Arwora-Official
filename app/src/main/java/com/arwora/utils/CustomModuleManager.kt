@@ -245,16 +245,16 @@ object CustomModuleManager {
     }
 
     private fun executeCommand(command: String): Boolean {
-        if (AdbShellExecutor.isPrivilegedShellReady()) {
-            if (AdbShellExecutor.executeBlocking(command).success) return true
+        if (PrivilegedShellExecutor.isPrivilegedShellReady()) {
+            if (PrivilegedShellExecutor.executeBlocking(command).success) return true
         }
         if (isRootAvailable()) {
             if (executeViaRoot(command)) return true
         }
-        return executeLocally(command)
+        return PrivilegedShellExecutor.executeBlocking(command, allowStandardShellFallback = true).success
     }
 
-    fun isAdbReady(): Boolean = AdbShellExecutor.isPrivilegedShellReady()
+    fun isAdbReady(): Boolean = PrivilegedShellExecutor.isPrivilegedShellReady()
 
     private fun isRootAvailable(): Boolean {
         return try {

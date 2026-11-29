@@ -46,8 +46,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.arwora.ui.MainViewModel
+import com.arwora.ui.components.AppCard
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
+import com.arwora.ui.components.ArworaPrimaryPillButton
 import com.arwora.ui.components.ArworaTonalIconBadge
 import com.arwora.ui.components.AutoVideoScrollCard
 import com.arwora.ui.components.ExpressiveCompactLoadingIndicator
@@ -176,19 +178,15 @@ fun SocialScreen(
             }
 
             // ==================== CHAT HUB CARD ====================
-            item {
-                Card(
+            item(key = "social_chat_hub", contentType = "chat_hub_card") {
+                AppCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("social_chat_hub_card"),
                     onClick = {
                         SoundEffectManager.playClick()
                         navController.navigate(Screen.ChatHub.route)
-                    },
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                    border = cardBorder,
-                    elevation = cardElevation
+                    }
                 ) {
                     Column(
                         modifier = Modifier
@@ -224,22 +222,14 @@ fun SocialScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             ArworaPillBadge(text = "E2EE")
                         }
-                        Button(
+                        ArworaPrimaryPillButton(
+                            text = "Open Chat Hub",
                             onClick = {
                                 SoundEffectManager.playClick()
                                 navController.navigate(Screen.ChatHub.route)
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = ArworaDesignTokens.PillShape
-                        ) {
-                            Text(
-                                text = "Open Chat Hub",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            height = 48.dp
+                        )
                     }
                 }
             }

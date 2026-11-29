@@ -94,11 +94,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     val uiColorFlow: Flow<Long> = dataStore.data.map { preferences ->
-        preferences[UI_COLOR_KEY] ?: 0xFF6C63FFL
+        preferences[UI_COLOR_KEY] ?: 0xFF8B5CF6L
     }
 
     val buttonColorFlow: Flow<Long> = dataStore.data.map { preferences ->
-        preferences[BUTTON_COLOR_KEY] ?: 0xFF6C63FFL
+        preferences[BUTTON_COLOR_KEY] ?: 0xFF8B5CF6L
     }
 
     val savedTextFlow: Flow<String> = dataStore.data.map { preferences ->
@@ -366,8 +366,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun resetColors() {
         dataStore.edit { preferences ->
-            preferences[UI_COLOR_KEY] = 0xFF6C63FFL
-            preferences[BUTTON_COLOR_KEY] = 0xFF6C63FFL
+            preferences[UI_COLOR_KEY] = 0xFF8B5CF6L
+            preferences[BUTTON_COLOR_KEY] = 0xFF8B5CF6L
         }
     }
 }

@@ -13,8 +13,14 @@ import com.arwora.ui.MainViewModel
 import com.arwora.ui.components.bottomNavItems
 import com.arwora.ui.components.indexOfMainTabRoute
 import com.arwora.ui.navigation.Screen
+import com.arwora.ui.theme.AccentIndigo
+import com.arwora.ui.theme.AccentIndigoDark
+import com.arwora.ui.theme.BackgroundDark
+import com.arwora.ui.theme.OutlineColor
+import com.arwora.ui.theme.SurfaceDark
 import com.arwora.ui.theme.ThemeManager
 import com.arwora.ui.theme.ThemeMode
+import com.arwora.ui.theme.Typography
 import android.os.Looper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -118,5 +124,22 @@ class ThemeStabilityTest {
         viewModel.resetColors()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         db.close()
+    }
+
+    @Test
+    fun `expressive dark palette and typography tokens match design specification`() {
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0F0E13), BackgroundDark)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1A1920), SurfaceDark)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF2A2833), OutlineColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF8B5CF6), AccentIndigo)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF7C3AED), AccentIndigoDark)
+
+        val darkConfig = ThemeManager.getThemeConfig(darkModeState = true, whiteThemeState = false, isSystemDark = false)
+        assertEquals(BackgroundDark, darkConfig.rootBackgroundColor)
+        assertEquals(android.graphics.Color.parseColor("#0F0E13"), darkConfig.statusBarColorInt)
+
+        assertTrue(Typography.displaySmall.lineHeight > Typography.displaySmall.fontSize)
+        assertTrue(Typography.titleMedium.lineHeight > Typography.titleMedium.fontSize)
+        assertTrue(Typography.bodyMedium.lineHeight > Typography.bodyMedium.fontSize)
     }
 }

@@ -148,9 +148,14 @@ fun WeatherRadarMapCard(
                 AndroidView(
                     factory = { ctx ->
                         MapView(ctx).apply {
-                            setTileSource(MapTileManager.CartoDarkTileSource)
+                            setTileSource(MapTileManager.DarkBaseTileSource)
                             setMultiTouchControls(true)
-                            controller.setZoom(8.5)
+                            setTilesScaledToDpi(true)
+                            isHorizontalMapRepetitionEnabled = false
+                            isVerticalMapRepetitionEnabled = false
+                            minZoomLevel = 2.0
+                            maxZoomLevel = 16.0
+                            controller.setZoom(7.0)
                             controller.setCenter(GeoPoint(latitude, longitude))
                             mapRef = this
                         }
@@ -158,11 +163,21 @@ fun WeatherRadarMapCard(
                     update = { map ->
                         map.controller.setCenter(GeoPoint(latitude, longitude))
                         map.overlays.clear()
+
+                        val referenceOverlay = TilesOverlay(
+                            MapTileProviderBasic(context, MapTileManager.DarkReferenceTileSource),
+                            context
+                        ).apply {
+                            loadingBackgroundColor = android.graphics.Color.TRANSPARENT
+                            loadingLineColor = android.graphics.Color.TRANSPARENT
+                        }
+                        map.overlays.add(referenceOverlay)
+
                         if (showRadarLayer && !radarPath.isNullOrBlank()) {
                             val radarSource = object : OnlineTileSourceBase(
                                 "RainViewerRadar",
                                 1,
-                                12,
+                                7,
                                 256,
                                 ".png",
                                 arrayOf("https://tilecache.rainviewer.com$radarPath")

@@ -8,6 +8,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -46,7 +48,10 @@ class AppLockActivity : ComponentActivity() {
     private var currentMode: String = MODE_APP_LOCK
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+        com.arwora.ui.motion.ActivityTransitionHelper.applyOpenTransition(this, useFade = true)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -60,6 +65,11 @@ class AppLockActivity : ComponentActivity() {
         }
 
         renderUi()
+    }
+
+    override fun finish() {
+        super.finish()
+        com.arwora.ui.motion.ActivityTransitionHelper.applyFinishTransition(this, useFade = true)
     }
 
     override fun onNewIntent(newIntent: Intent) {
@@ -154,8 +164,8 @@ class AppLockActivity : ComponentActivity() {
         setContent {
             val isDark = sharedViewModel?.darkMode?.collectAsStateWithLifecycle()?.value
             val whiteTheme = sharedViewModel?.whiteTheme?.collectAsStateWithLifecycle()?.value ?: false
-            val uiColorVal = sharedViewModel?.uiColor?.collectAsStateWithLifecycle()?.value ?: 0xFF6C63FFL
-            val buttonColorVal = sharedViewModel?.buttonColor?.collectAsStateWithLifecycle()?.value ?: 0xFF6C63FFL
+            val uiColorVal = sharedViewModel?.uiColor?.collectAsStateWithLifecycle()?.value ?: 0xFF8B5CF6L
+            val buttonColorVal = sharedViewModel?.buttonColor?.collectAsStateWithLifecycle()?.value ?: 0xFF8B5CF6L
             val isSystemDark = isSystemInDarkTheme()
             val resolvedDarkTheme = (isDark ?: isSystemDark) && !whiteTheme
 

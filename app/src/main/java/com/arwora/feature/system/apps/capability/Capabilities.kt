@@ -4,8 +4,8 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import com.arwora.deviceadmin.AppDeviceAdminReceiver
-import com.arwora.utils.AdbShellExecutor
 import com.arwora.utils.NativeAdbManager
+import com.arwora.utils.PrivilegedShellExecutor
 
 enum class AppManagerCapability {
     WIRELESS_ADB,
@@ -17,8 +17,8 @@ object Capabilities {
     fun detectCapability(context: Context): AppManagerCapability {
         // 1. Check active privilege engine (Shizuku first, then built-in Wireless ADB)
         try {
-            AdbShellExecutor.init(context)
-            if (AdbShellExecutor.isPrivilegedShellReady(context)) {
+            PrivilegedShellExecutor.init(context)
+            if (PrivilegedShellExecutor.isPrivilegedShellReady(context)) {
                 return AppManagerCapability.WIRELESS_ADB
             }
         } catch (_: Throwable) {}
@@ -37,12 +37,12 @@ object Capabilities {
     }
 
     fun isAdbConnected(context: Context): Boolean {
-        return AdbShellExecutor.isPrivilegedShellReady(context)
+        return PrivilegedShellExecutor.isPrivilegedShellReady(context)
     }
 
     suspend fun connectWirelessAdb(context: Context): Pair<Boolean, String> {
         val result = NativeAdbManager.connectAutomatically(context)
-        AdbShellExecutor.refreshEngineStatus(context)
+        PrivilegedShellExecutor.refreshEngineStatus(context)
         return result
     }
 

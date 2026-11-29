@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -576,6 +577,36 @@ fun GoogleStyleStatusLinearLoader(
  * - Lightweight shimmering skeleton cards matching Arwora's unified 24.dp bordered card spec
  */
 @Composable
+fun rememberArworaShimmerBrush(): Brush {
+    val isLight = ArworaDesignTokens.isLightTheme(MaterialTheme.colorScheme)
+    val infiniteTransition = rememberInfiniteTransition(label = "arwora_shimmer")
+    val shimmerProgress by infiniteTransition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_sweep"
+    )
+    val baseColor = if (isLight) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+    val highlightColor = if (isLight) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    }
+    return Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = Offset(x = (shimmerProgress - 0.4f) * 800f, y = 0f),
+        end = Offset(x = shimmerProgress * 800f, y = 160f)
+    )
+}
+
+@Composable
 fun GoogleStyleLoadingView(
     title: String,
     subtitle: String = "Preparing system diagnostics and package data...",
@@ -586,24 +617,10 @@ fun GoogleStyleLoadingView(
     progress: Float? = null,
     modifier: Modifier = Modifier
 ) {
-    val isLight = ArworaDesignTokens.isLightTheme(MaterialTheme.colorScheme)
     val cardBgColor = ArworaDesignTokens.cardContainerColor()
     val elevationDp = ArworaDesignTokens.cardElevationDp()
     val cardBorder = ArworaDesignTokens.cardBorder()
-
-    val infiniteTransition = rememberInfiniteTransition(label = "google_shimmer")
-    val shimmerProgress by infiniteTransition.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shimmer_sweep"
-    )
-
-    val shimmerBase = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isLight) 0.45f else 0.30f)
-    val shimmerHighlight = MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.12f else 0.18f)
+    val brush = rememberArworaShimmerBrush()
 
     val containerModifier = if (scrollable) {
         modifier
@@ -630,9 +647,7 @@ fun GoogleStyleLoadingView(
         if (showSkeletonRows) {
             repeat(skeletonRowCount) {
                 ShimmerAppSkeletonCard(
-                    shimmerProgress = shimmerProgress,
-                    baseColor = shimmerBase,
-                    highlightColor = shimmerHighlight,
+                    brush = brush,
                     cardBgColor = cardBgColor,
                     cardBorder = cardBorder,
                     elevationDp = elevationDp
@@ -644,19 +659,11 @@ fun GoogleStyleLoadingView(
 
 @Composable
 private fun ShimmerAppSkeletonCard(
-    shimmerProgress: Float,
-    baseColor: Color,
-    highlightColor: Color,
+    brush: Brush,
     cardBgColor: Color,
     cardBorder: BorderStroke,
     elevationDp: Dp
 ) {
-    val brush = Brush.linearGradient(
-        colors = listOf(baseColor, highlightColor, baseColor),
-        start = Offset(x = (shimmerProgress - 0.4f) * 800f, y = 0f),
-        end = Offset(x = shimmerProgress * 800f, y = 160f)
-    )
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = ArworaDesignTokens.CardShape,
@@ -709,3 +716,278 @@ private fun ShimmerAppSkeletonCard(
         }
     }
 }
+
+/**
+ * Shimmer skeleton matching the 3-band HomeWeatherCard layout during initial forecast fetch.
+ */
+@Composable
+fun WeatherCardShimmerSkeleton(modifier: Modifier = Modifier) {
+    val brush = rememberArworaShimmerBrush()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Top row: locality + pill placeholder + refresh circle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(brush)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(104.dp)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(brush)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(68.dp)
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(brush)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(brush)
+            )
+        }
+
+        // Middle row: Temp & Condition placeholders + Weather icon badge
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .width(88.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(brush)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(148.dp)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(brush)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(brush)
+            )
+        }
+
+        // Bottom 3-column strip skeleton
+        Surface(
+            shape = ArworaDesignTokens.InnerTileShape,
+            color = ArworaDesignTokens.innerTileContainerColor(),
+            border = ArworaDesignTokens.innerTileBorder(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(brush)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen Pro Weather Hub shimmer skeleton shown while weather bundle loads.
+ */
+@Composable
+fun WeatherHubShimmerSkeleton(modifier: Modifier = Modifier) {
+    val brush = rememberArworaShimmerBrush()
+    val cardBg = ArworaDesignTokens.cardContainerColor()
+    val cardBorder = ArworaDesignTokens.cardBorder()
+    val elevationDp = ArworaDesignTokens.cardElevationDp()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("weather_hub_loading"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // City switcher pills
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(3) {
+                Box(
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(brush)
+                )
+            }
+        }
+        // Hero card skeleton
+        Card(
+            shape = ArworaDesignTokens.CardShape,
+            colors = CardDefaults.cardColors(containerColor = cardBg),
+            border = cardBorder,
+            elevation = CardDefaults.cardElevation(defaultElevation = elevationDp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            WeatherCardShimmerSkeleton()
+        }
+        // Metrics grid skeleton
+        repeat(2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                repeat(2) {
+                    Card(
+                        shape = ArworaDesignTokens.CardShape,
+                        colors = CardDefaults.cardColors(containerColor = cardBg),
+                        border = cardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = elevationDp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(ArworaDesignTokens.IconBadgeShape)
+                                    .background(brush)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(brush)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(72.dp)
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(brush)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shimmer skeleton rows rendered during Bluetooth LE / Wi-Fi Direct / NSD peer discovery.
+ */
+@Composable
+fun PeerScanShimmerSkeleton(
+    count: Int = 2,
+    useInnerTileStyle: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val brush = rememberArworaShimmerBrush()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("peer_scan_shimmer"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        repeat(count) {
+            Surface(
+                shape = if (useInnerTileStyle) ArworaDesignTokens.InnerTileShape else ArworaDesignTokens.CardShape,
+                color = if (useInnerTileStyle) {
+                    ArworaDesignTokens.innerTileContainerColor()
+                } else {
+                    ArworaDesignTokens.cardContainerColor()
+                },
+                border = if (useInnerTileStyle) {
+                    ArworaDesignTokens.innerTileBorder()
+                } else {
+                    ArworaDesignTokens.cardBorder()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(ArworaDesignTokens.IconBadgeShape)
+                            .background(brush)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(13.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(brush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.75f)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(brush)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(74.dp)
+                            .height(34.dp)
+                            .clip(ArworaDesignTokens.PillShape)
+                            .background(brush)
+                    )
+                }
+            }
+        }
+    }
+}
+

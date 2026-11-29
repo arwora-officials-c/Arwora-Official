@@ -8,13 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.ManageSearch
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -274,6 +280,138 @@ internal fun BatteryChargingAlarmDashboardCard(
                 onCheckedChange = onToggleChargingAlarm,
                 modifier = Modifier.testTag("battery_alarm_dashboard_switch")
             )
+        }
+    }
+}
+
+@Composable
+internal fun UiInspectorDashboardCard(
+    isServiceActive: Boolean,
+    hasOverlayPermission: Boolean,
+    hasAccessibilityPermission: Boolean,
+    historyCount: Int = 0,
+    onOpenHistory: () -> Unit = {},
+    onToggleInspector: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeGreen = Color(0xFF10B981)
+    val setupAmber = Color(0xFFF59E0B)
+    val permissionsReady = hasOverlayPermission && hasAccessibilityPermission
+    val accentColor = when {
+        isServiceActive -> activeGreen
+        !permissionsReady -> setupAmber
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val statusBadgeLabel = when {
+        isServiceActive -> "Active"
+        !permissionsReady -> "Setup"
+        else -> "Standby"
+    }
+
+    SystemCard(
+        modifier = modifier.testTag("system_ui_inspector_card"),
+        onClick = { onToggleInspector(!isServiceActive) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ArworaTonalIconBadge(
+                    icon = Icons.Default.ManageSearch,
+                    tint = accentColor,
+                    size = 46.dp,
+                    iconSize = 22.dp,
+                    contentDescription = "UI & Activity Inspector"
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Text(
+                        text = "UI & Activity Inspector",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Inspect active Activity name & clicked UI button/element names in a floating menu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                ArworaPillBadge(
+                    text = statusBadgeLabel,
+                    tint = accentColor,
+                    showDot = true,
+                    modifier = Modifier.testTag("ui_inspector_status_badge")
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                ArworaAnimatedSwitch(
+                    checked = isServiceActive,
+                    onCheckedChange = onToggleInspector,
+                    modifier = Modifier.testTag("ui_inspector_dashboard_switch")
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenHistory)
+                    .testTag("ui_inspector_history_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Session History Log",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Session History & ADB Activity Launcher",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = if (historyCount > 0) "$historyCount logged" else "View Log",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

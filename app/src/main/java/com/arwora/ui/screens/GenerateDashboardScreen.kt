@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -42,8 +42,10 @@ import android.os.SystemClock
 import android.util.Log
 import com.arwora.feature.compressor.CompressorType
 import com.arwora.ui.MainViewModel
+import com.arwora.ui.components.AppCard
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
+import com.arwora.ui.components.ArworaPrimaryPillButton
 import com.arwora.ui.components.ArworaTonalIconBadge
 import com.arwora.ui.navigation.Screen
 
@@ -126,18 +128,13 @@ fun GenerateDashboardScreen(navController: NavController, viewModel: MainViewMod
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth(),
+            item(span = { GridItemSpan(maxLineSpan) }, key = "generate_history_card", contentType = "history_card") {
+                AppCard(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         com.arwora.utils.SoundEffectManager.playClick()
                         navController.navigate(Screen.History.route)
-                    },
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                    border = cardBorder,
-                    elevation = cardElevation
+                    }
                 ) {
                     Column(
                         modifier = Modifier
@@ -222,8 +219,8 @@ fun GenerateDashboardScreen(navController: NavController, viewModel: MainViewMod
                 }
             }
 
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Card(
+            item(span = { GridItemSpan(maxLineSpan) }, key = "generate_compressor_card", contentType = "compressor_card") {
+                AppCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("generate_compressor_hub_card"),
@@ -231,10 +228,7 @@ fun GenerateDashboardScreen(navController: NavController, viewModel: MainViewMod
                         com.arwora.utils.SoundEffectManager.playClick()
                         navController.navigate(Screen.CompressorHub.route)
                     },
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                    border = cardBorder,
-                    elevation = cardElevation
+                    shape = RoundedCornerShape(28.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -303,23 +297,15 @@ fun GenerateDashboardScreen(navController: NavController, viewModel: MainViewMod
                             }
                         }
 
-                        Button(
+                        ArworaPrimaryPillButton(
+                            text = "Open Hub",
                             onClick = {
                                 com.arwora.utils.SoundEffectManager.playClick()
                                 navController.navigate(Screen.CompressorHub.route)
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_compressor_hub_button"),
-                            shape = ArworaDesignTokens.PillShape
-                        ) {
-                            Text(
-                                text = "Open Hub",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            height = 48.dp,
+                            modifier = Modifier.testTag("open_compressor_hub_button")
+                        )
                     }
                 }
             }
@@ -334,42 +320,44 @@ fun GenerateDashboardScreen(navController: NavController, viewModel: MainViewMod
                 )
             }
 
-            items(tools) { tool ->
+            itemsIndexed(
+                items = tools,
+                key = { _, tool -> tool.route },
+                contentType = { _, _ -> "generator_tool_tile" }
+            ) { idx, tool ->
                 val resolvedTint = tool.color ?: tileIconColor
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(144.dp),
-                    onClick = {
-                        com.arwora.utils.SoundEffectManager.playClick()
-                        navController.navigate(tool.route)
-                    },
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = cardBgColor),
-                    border = cardBorder,
-                    elevation = cardElevation
-                ) {
-                    Column(
+                AnimatedListItem(index = idx) {
+                    AppCard(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        horizontalAlignment = Alignment.Start
+                            .fillMaxWidth()
+                            .height(144.dp),
+                        onClick = {
+                            com.arwora.utils.SoundEffectManager.playClick()
+                            navController.navigate(tool.route)
+                        }
                     ) {
-                        ArworaTonalIconBadge(
-                            icon = tool.icon,
-                            contentDescription = tool.name,
-                            tint = resolvedTint,
-                            size = ArworaDesignTokens.IconBadgeSize,
-                            iconSize = 22.dp
-                        )
-                        Text(
-                            text = tool.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            ArworaTonalIconBadge(
+                                icon = tool.icon,
+                                contentDescription = tool.name,
+                                tint = resolvedTint,
+                                size = ArworaDesignTokens.IconBadgeSize,
+                                iconSize = 22.dp
+                            )
+                            Text(
+                                text = tool.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
             }

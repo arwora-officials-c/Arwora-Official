@@ -19,8 +19,8 @@ import kotlinx.coroutines.withContext
 
 enum class HiderPrivilegeMode(val displayLabel: String) {
     DEVICE_OWNER("Device Owner Active"),
-    SHIZUKU("Shizuku Privilege Active"),
-    WIRELESS_ADB("Wireless ADB Active"),
+    SHIZUKU("Connected via Shizuku"),
+    WIRELESS_ADB("Connected via Wireless ADB"),
     VAULT_ONLY("In-App Vault Mode")
 }
 
@@ -99,7 +99,7 @@ object AppHiderManager {
         return when (Capabilities.detectCapability(context)) {
             AppManagerCapability.DEVICE_OWNER -> HiderPrivilegeMode.DEVICE_OWNER
             AppManagerCapability.WIRELESS_ADB -> {
-                if (AdbShellExecutor.hasShizukuPermission()) HiderPrivilegeMode.SHIZUKU
+                if (PrivilegedShellExecutor.hasShizukuPermission()) HiderPrivilegeMode.SHIZUKU
                 else HiderPrivilegeMode.WIRELESS_ADB
             }
             AppManagerCapability.NONE -> HiderPrivilegeMode.VAULT_ONLY
@@ -148,21 +148,12 @@ object AppHiderManager {
                 }
             }
             HiderPrivilegeMode.SHIZUKU, HiderPrivilegeMode.WIRELESS_ADB -> {
-                val hideRes = AdbShellExecutor.execute("pm hide $packageName", context = context)
+                val hideRes = PrivilegedShellExecutor.hideApp(packageName, context = context)
                 if (hideRes.success) {
                     systemHidden = true
-                    opNote = "Hidden from launcher & recents via ${mode.displayLabel}."
+                    opNote = "Hidden from launcher & recents via ${hideRes.engineUsed.connectedStatusLabel}."
                 } else {
-                    val disableRes = AdbShellExecutor.execute(
-                        "pm disable-user --user 0 $packageName",
-                        context = context
-                    )
-                    if (disableRes.success) {
-                        systemHidden = true
-                        opNote = "Disabled from launcher via ${mode.displayLabel}."
-                    } else {
-                        opNote = "Shell hide returned: ${disableRes.output.ifBlank { hideRes.output }}. Tracked in Vault."
-                    }
+                    opNote = "Shell hide returned: ${hideRes.output}. Tracked in Vault."
                 }
             }
             HiderPrivilegeMode.VAULT_ONLY -> {
@@ -197,11 +188,10 @@ object AppHiderManager {
                 }
             }
             HiderPrivilegeMode.SHIZUKU, HiderPrivilegeMode.WIRELESS_ADB -> {
-                val unhideRes = AdbShellExecutor.execute("pm unhide $packageName", context = context)
-                val enableRes = AdbShellExecutor.execute("pm enable $packageName", context = context)
-                systemRestored = unhideRes.success || enableRes.success
+                val restoreRes = PrivilegedShellExecutor.unhideApp(packageName, context = context)
+                systemRestored = restoreRes.success
                 if (systemRestored) {
-                    opNote = "Restored to system launcher via ${mode.displayLabel}."
+                    opNote = "Restored to system launcher via ${restoreRes.engineUsed.connectedStatusLabel}."
                 }
             }
             HiderPrivilegeMode.VAULT_ONLY -> {
@@ -228,8 +218,7 @@ object AppHiderManager {
         if (mode == HiderPrivilegeMode.DEVICE_OWNER) {
             applyDeviceOwnerHidden(context, packageName, false)
         } else if (mode == HiderPrivilegeMode.SHIZUKU || mode == HiderPrivilegeMode.WIRELESS_ADB) {
-            AdbShellExecutor.execute("pm unhide $packageName", context = context)
-            AdbShellExecutor.execute("pm enable $packageName", context = context)
+            PrivilegedShellExecutor.unhideApp(packageName, context = context)
         }
 
         AppLockerManager.unlockSession(packageName)

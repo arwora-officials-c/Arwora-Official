@@ -350,7 +350,7 @@ class MainViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = 0xFF6C63FFL
+        initialValue = 0xFF8B5CF6L
     )
 
     val buttonColor: StateFlow<Long> = combine(settingsRepository.buttonColorFlow, _liveAccentPreview) { saved, preview ->
@@ -358,7 +358,7 @@ class MainViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = 0xFF6C63FFL
+        initialValue = 0xFF8B5CF6L
     )
 
     fun setLiveAccentPreview(color: Long?) {

@@ -33,9 +33,11 @@ import com.arwora.feature.home.weather.WeatherLocationResolver
 import com.arwora.feature.home.weather.WeatherLocationSource
 import com.arwora.feature.home.weather.WeatherProParser
 import com.arwora.feature.home.weather.WeatherProViewModel
+import com.arwora.feature.home.weather.WeatherRadarMapCard
 import com.arwora.feature.home.weather.WeatherRepository
 import com.arwora.feature.home.weather.WeatherSnapshot
 import com.arwora.feature.home.weather.WeatherUiState
+import com.arwora.ui.components.WeatherHubShimmerSkeleton
 import com.arwora.ui.theme.NameGenProTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -518,5 +520,54 @@ class WeatherHubProTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun darkRadarMapUsesKeylessEsriTilesWithoutCartoApiKeyWatermark() {
+        val baseSource = com.arwora.utils.MapTileManager.DarkBaseTileSource as org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+        val refSource = com.arwora.utils.MapTileManager.DarkReferenceTileSource as org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+        val index = org.osmdroid.util.MapTileIndex.getTileIndex(7, 96, 54)
+
+        val baseTileUrl = baseSource.getTileURLString(index)
+        val refTileUrl = refSource.getTileURLString(index)
+
+        assertFalse("Must not use CARTO watermarked endpoint", baseTileUrl.contains("cartocdn.com", ignoreCase = true))
+        assertTrue(baseTileUrl.contains("World_Dark_Gray_Base/MapServer/tile/7/54/96"))
+        assertTrue(refTileUrl.contains("World_Dark_Gray_Reference/MapServer/tile/7/54/96"))
+        assertEquals("EsriDarkGrayBase", baseSource.name())
+        assertEquals(com.arwora.utils.MapTileManager.DarkBaseTileSource, com.arwora.utils.MapTileManager.CartoDarkTileSource)
+
+        composeTestRule.setContent {
+            NameGenProTheme(darkTheme = true) {
+                WeatherRadarMapCard(
+                    latitude = 25.0658,
+                    longitude = 91.3950,
+                    localityName = "Sunamganj",
+                    radarPath = "/v2/radar/1700000000"
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("weather_hub_radar_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Live Rain Radar Map").assertIsDisplayed()
+    }
+
+    @Test
+    fun weatherLoadingStatesRenderShimmerSkeletonsWithoutBlocking() {
+        composeTestRule.setContent {
+            NameGenProTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column {
+                    HomeWeatherCard(
+                        uiState = WeatherUiState.Loading(cached = null),
+                        onRefresh = {},
+                        onRequestLocationPermission = {}
+                    )
+                    WeatherHubShimmerSkeleton()
+                }
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(160L)
+        composeTestRule.onNodeWithTag("home_weather_loading").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("weather_hub_loading").assertIsDisplayed()
     }
 }

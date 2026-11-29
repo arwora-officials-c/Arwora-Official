@@ -90,11 +90,16 @@ class MainActivity : ComponentActivity() {
             com.arwora.receiver.SecretCodeReceiver.EXTRA_OPEN_HIDDEN_VAULT,
             false
         ) == true
+        val openInspectorHistory = intent?.getBooleanExtra(
+            com.arwora.service.UiInspectorService.EXTRA_OPEN_INSPECTOR_HISTORY,
+            false
+        ) == true
         val skipSplash = !showComposeSplash ||
             openInstallAssistant ||
             openDownloadWorkflow ||
             openArworaConnect ||
             openHiddenVault ||
+            openInspectorHistory ||
             (intent?.action == Intent.ACTION_SEND) ||
             (intent?.getBooleanExtra("skip_splash", false) == true)
 
@@ -218,6 +223,14 @@ class MainActivity : ComponentActivity() {
             )
         ) {
             viewModel.requestOpenHiddenVault()
+            return
+        }
+        if (intent.getBooleanExtra(
+                com.arwora.service.UiInspectorService.EXTRA_OPEN_INSPECTOR_HISTORY,
+                false
+            )
+        ) {
+            com.arwora.utils.UiInspectorManager.requestOpenHistorySheet()
             return
         }
         if (intent.action == Intent.ACTION_SEND) {

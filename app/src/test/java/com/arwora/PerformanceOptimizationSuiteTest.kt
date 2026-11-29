@@ -53,8 +53,8 @@ class PerformanceOptimizationSuiteTest {
             SettingsRepository(context.dataStore),
             SavedTextRepository(db.savedTextDao())
         )
-        assertEquals(0xFF6C63FFL, viewModel.uiColor.value)
-        assertEquals(0xFF6C63FFL, viewModel.buttonColor.value)
+        assertEquals(0xFF8B5CF6L, viewModel.uiColor.value)
+        assertEquals(0xFF8B5CF6L, viewModel.buttonColor.value)
         assertTrue(viewModel.animationsEnabled.value)
         db.close()
     }
@@ -127,6 +127,7 @@ class PerformanceOptimizationSuiteTest {
         val recyclerView = RecyclerView(context)
         AppItemAdapter.applySmoothDefaults(recyclerView)
         assertTrue(recyclerView.hasFixedSize())
+        assertFalse(recyclerView.isNestedScrollingEnabled)
         recyclerView.adapter = adapter
         assertEquals(1, recyclerView.adapter?.itemCount)
 
