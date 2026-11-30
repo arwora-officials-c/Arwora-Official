@@ -10,13 +10,17 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
+import android.view.Window
+import android.view.WindowManager
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import com.arwora.R
 
 /**
- * Centralized Activity & View motion helpers ensuring fluid 60/120 FPS transitions
- * and physics-based spring touch micro-interactions while respecting system animation scales.
+ * Centralized Activity & View motion helpers ensuring fluid 60/120 FPS transitions,
+ * display-paced hardware acceleration, and physics-based AndroidX [SpringAnimation]
+ * touch micro-interactions while respecting system animation scales.
  */
 object ActivityTransitionHelper {
 
@@ -25,6 +29,26 @@ object ActivityTransitionHelper {
             runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
         } else {
             true
+        }
+    }
+
+    /**
+     * Enforces window-level hardware acceleration and requests the display's highest supported
+     * refresh rate (90/120Hz where hardware permits) without blocking startup or failing on legacy APIs.
+     */
+    fun enableHighRefreshRateAndHardwareAcceleration(window: Window?) {
+        if (window == null) return
+        runCatching {
+            window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val display = window.decorView.display ?: window.windowManager?.defaultDisplay
+                val bestMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
+                if (bestMode != null && window.attributes.preferredDisplayModeId != bestMode.modeId) {
+                    val attrs = window.attributes
+                    attrs.preferredDisplayModeId = bestMode.modeId
+                    window.attributes = attrs
+                }
+            }
         }
     }
 
@@ -98,16 +122,27 @@ object ActivityTransitionHelper {
 }
 
 /**
- * Applies a GPU-accelerated spring scale micro-interaction (`0.95f` on press down, springing back
- * to `1.0f` on release) plus subtle keyboard-tap haptic feedback to Android View buttons/cards.
+ * Applies a GPU-accelerated AndroidX [SpringAnimation] scale micro-interaction (`0.95f` on press
+ * down, springing back to `1.0f` on release with [SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY] and
+ * [SpringForce.STIFFNESS_MEDIUM]) plus subtle keyboard-tap haptic feedback to View buttons/cards.
  */
 @SuppressLint("ClickableViewAccessibility")
 fun View.applySpringTouchFeedback(
     pressedScale: Float = 0.95f,
     enableHaptic: Boolean = true
 ) {
-    val pressInterpolator = DecelerateInterpolator()
-    val releaseInterpolator = OvershootInterpolator(1.5f)
+    var scaleXAnim: SpringAnimation? = null
+    var scaleYAnim: SpringAnimation? = null
+
+    fun ensureSpring(property: DynamicAnimation.ViewProperty, existing: SpringAnimation?): SpringAnimation {
+        return existing ?: SpringAnimation(this, property, 1f).apply {
+            spring = SpringForce(1f).apply {
+                stiffness = SpringForce.STIFFNESS_MEDIUM
+                dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
+            }
+        }
+    }
+
     setOnTouchListener { v, event ->
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -115,23 +150,36 @@ fun View.applySpringTouchFeedback(
                     runCatching { v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
                 }
                 if (ActivityTransitionHelper.areAnimatorsActive()) {
-                    v.animate()
-                        .scaleX(pressedScale)
-                        .scaleY(pressedScale)
-                        .setDuration(90L)
-                        .setInterpolator(pressInterpolator)
-                        .start()
+                    scaleXAnim = ensureSpring(DynamicAnimation.SCALE_X, scaleXAnim).apply {
+                        spring?.stiffness = SpringForce.STIFFNESS_HIGH
+                        spring?.dampingRatio = SpringForce.DAMPING_RATIO_NO_BOUNCY
+                        animateToFinalPosition(pressedScale)
+                    }
+                    scaleYAnim = ensureSpring(DynamicAnimation.SCALE_Y, scaleYAnim).apply {
+                        spring?.stiffness = SpringForce.STIFFNESS_HIGH
+                        spring?.dampingRatio = SpringForce.DAMPING_RATIO_NO_BOUNCY
+                        animateToFinalPosition(pressedScale)
+                    }
+                } else {
+                    v.scaleX = pressedScale
+                    v.scaleY = pressedScale
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (ActivityTransitionHelper.areAnimatorsActive()) {
-                    v.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(180L)
-                        .setInterpolator(releaseInterpolator)
-                        .start()
+                    scaleXAnim = ensureSpring(DynamicAnimation.SCALE_X, scaleXAnim).apply {
+                        spring?.stiffness = SpringForce.STIFFNESS_MEDIUM
+                        spring?.dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
+                        animateToFinalPosition(1f)
+                    }
+                    scaleYAnim = ensureSpring(DynamicAnimation.SCALE_Y, scaleYAnim).apply {
+                        spring?.stiffness = SpringForce.STIFFNESS_MEDIUM
+                        spring?.dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
+                        animateToFinalPosition(1f)
+                    }
                 } else {
+                    scaleXAnim?.cancel()
+                    scaleYAnim?.cancel()
                     v.scaleX = 1f
                     v.scaleY = 1f
                 }

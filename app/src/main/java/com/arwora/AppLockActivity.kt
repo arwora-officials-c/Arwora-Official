@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -25,12 +26,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arwora.ui.components.PinAuthDialog
+import com.arwora.ui.motion.ActivityTransitionHelper
 import com.arwora.ui.theme.NameGenProTheme
 import com.arwora.utils.AppLockerManager
 
@@ -49,9 +52,11 @@ class AppLockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        ActivityTransitionHelper.enableHighRefreshRateAndHardwareAcceleration(window)
         super.onCreate(savedInstanceState)
-        com.arwora.ui.motion.ActivityTransitionHelper.applyOpenTransition(this, useFade = true)
+        ActivityTransitionHelper.applyOpenTransition(this, useFade = true)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -175,12 +180,18 @@ class AppLockActivity : ComponentActivity() {
                 uiColor = Color(uiColorVal.toInt()),
                 buttonColor = Color(buttonColorVal.toInt())
             ) {
+                // Intentional black privacy shield during biometric & PIN authentication
+                // preventing recent-apps thumbnails and screen-recorder preview leaks.
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("app_lock_privacy_backdrop"),
+                    color = Color.Black
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black),
                         contentAlignment = Alignment.Center
                     ) {
                         PinAuthDialog(

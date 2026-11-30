@@ -118,6 +118,7 @@ class NameGenApplication : Application() {
                     runCatching { com.arwora.utils.SoundEffectManager.init(appCtx) }
                     runCatching { com.arwora.feature.system.battery.service.BatteryMonitorManager.init(appCtx) }
                     runCatching { com.arwora.utils.NativeAdbManager.init(appCtx) }
+                    runCatching { com.arwora.utils.AdbConnectionManager.startObserving(appCtx) }
                     runCatching { com.arwora.utils.ShizukuBridge.init(appCtx, autoRequestIfNeeded = false) }
                     runCatching { com.arwora.utils.AdbShellExecutor.init(appCtx) }
                     runCatching { com.arwora.utils.WirelessPairingManager.init(appCtx) }
@@ -127,7 +128,10 @@ class NameGenApplication : Application() {
                     runCatching { com.arwora.service.WifiAutoPairMonitor.syncWithPreference(appCtx) }
                     runCatching {
                         val adbCreds = com.arwora.utils.EncryptedAdbCredentialStore.loadState(appCtx)
-                        if (adbCreds.isPaired && !adbCreds.userStopped && !com.arwora.utils.NativeAdbManager.isAdbReady()) {
+                        val vault = com.arwora.utils.AdbSecureVault.loadSnapshot(appCtx)
+                        val paired = vault.isPaired || adbCreds.isPaired
+                        val stopped = vault.userStopped || adbCreds.userStopped
+                        if (paired && !stopped && !com.arwora.utils.NativeAdbManager.isAdbReady()) {
                             com.arwora.service.AdbConnectionService.startPersistentSession(appCtx)
                         }
                     }

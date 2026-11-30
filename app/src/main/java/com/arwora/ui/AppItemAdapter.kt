@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.arwora.ui.motion.applySpringTouchFeedback
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,6 +40,7 @@ class AppItemAdapter(
         val view = LayoutInflater.from(parent.context).inflate(
             android.R.layout.simple_list_item_2, parent, false
         )
+        view.applySpringTouchFeedback(pressedScale = 0.97f, enableHaptic = true)
         return AppViewHolder(view)
     }
 

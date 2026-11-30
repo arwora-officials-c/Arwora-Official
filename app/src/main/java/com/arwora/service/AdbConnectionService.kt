@@ -22,6 +22,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.arwora.MainActivity
+import com.arwora.utils.AdbConnectionManager
+import com.arwora.utils.AdbSecureVault
 import com.arwora.utils.EncryptedAdbCredentialStore
 import com.arwora.utils.NativeAdbManager
 import kotlinx.coroutines.CoroutineScope
@@ -129,7 +131,10 @@ class AdbConnectionService : Service() {
         fun startPersistentSession(context: Context) {
             val appCtx = context.applicationContext
             val creds = EncryptedAdbCredentialStore.loadState(appCtx)
-            if (!creds.isPaired || creds.userStopped) return
+            val vault = AdbSecureVault.loadSnapshot(appCtx)
+            val paired = vault.isPaired || creds.isPaired
+            val stopped = vault.userStopped || creds.userStopped
+            if (!paired || stopped) return
 
             createChannel(appCtx)
             val intent = Intent(appCtx, AdbConnectionService::class.java).apply {
@@ -155,7 +160,10 @@ class AdbConnectionService : Service() {
         fun scheduleReconnect(context: Context, reason: String = "reconnect") {
             val appCtx = context.applicationContext
             val creds = EncryptedAdbCredentialStore.loadState(appCtx)
-            if (!creds.isPaired || creds.userStopped) return
+            val vault = AdbSecureVault.loadSnapshot(appCtx)
+            val paired = vault.isPaired || creds.isPaired
+            val stopped = vault.userStopped || creds.userStopped
+            if (!paired || stopped) return
 
             Log.d(TAG, "Scheduling silent Wireless ADB reconnect (reason=$reason)")
             enqueueReconnectWork(appCtx)
@@ -203,6 +211,7 @@ class AdbConnectionService : Service() {
         super.onCreate()
         isRunning = true
         NativeAdbManager.init(this)
+        AdbConnectionManager.startObserving(this)
 
         val notification = buildStatusNotification(
             context = this,
@@ -236,14 +245,21 @@ class AdbConnectionService : Service() {
         }
 
         val creds = EncryptedAdbCredentialStore.loadState(this)
-        if (!creds.isPaired || creds.userStopped || NativeAdbManager.isSessionForgotten.value) {
+        val vault = AdbSecureVault.loadSnapshot(this)
+        val isPaired = vault.isPaired || creds.isPaired
+        val userStopped = vault.userStopped || creds.userStopped
+        if (!isPaired || userStopped || NativeAdbManager.isSessionForgotten.value) {
             stopSelf()
             return START_NOT_STICKY
         }
 
         if (intent?.action == ACTION_RECONNECT || !NativeAdbManager.isAdbReady()) {
             serviceScope.launch {
-                val (ok, _) = NativeAdbManager.reconnectSavedSession(this@AdbConnectionService)
+                val (ok, _) = AdbConnectionManager.reconnectImmediately(
+                    context = this@AdbConnectionService,
+                    force = false,
+                    reason = intent?.action ?: "service_start"
+                )
                 updateNotification(ok)
             }
         }
@@ -353,16 +369,23 @@ class AdbReconnectWorker(
 
     override suspend fun doWork(): Result {
         val creds = EncryptedAdbCredentialStore.loadState(applicationContext)
-        if (!creds.isPaired || creds.userStopped || NativeAdbManager.isSessionForgotten.value) {
+        val vault = AdbSecureVault.loadSnapshot(applicationContext)
+        val paired = vault.isPaired || creds.isPaired
+        val stopped = vault.userStopped || creds.userStopped
+        if (!paired || stopped || NativeAdbManager.isSessionForgotten.value) {
             return Result.success()
         }
-        val (ok, _) = NativeAdbManager.reconnectSavedSession(applicationContext)
+        val (ok, _) = AdbConnectionManager.reconnectImmediately(
+            context = applicationContext,
+            force = false,
+            reason = "work_manager"
+        )
         if (ok) {
             return Result.success()
         }
-        if (NativeAdbManager.isSessionForgotten.value ||
-            !EncryptedAdbCredentialStore.loadState(applicationContext).isPaired
-        ) {
+        val stillPaired = AdbSecureVault.loadSnapshot(applicationContext).isPaired ||
+            EncryptedAdbCredentialStore.loadState(applicationContext).isPaired
+        if (NativeAdbManager.isSessionForgotten.value || !stillPaired) {
             return Result.success()
         }
         return if (runAttemptCount < 2) Result.retry() else Result.success()

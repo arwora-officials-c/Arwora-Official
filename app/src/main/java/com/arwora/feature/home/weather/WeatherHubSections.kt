@@ -56,6 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
 import com.arwora.ui.components.ArworaTonalIconBadge
@@ -68,6 +71,15 @@ import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.TilesOverlay
+import java.util.Locale
+
+private data class RadarMapRenderState(
+    val latitude: Double,
+    val longitude: Double,
+    val localityName: String,
+    val showRadarLayer: Boolean,
+    val radarPath: String?
+)
 
 @Composable
 fun WeatherRadarMapCard(
@@ -137,11 +149,23 @@ fun WeatherRadarMapCard(
                     .background(Color(0xFF0F172A), ArworaDesignTokens.InnerTileShape)
             ) {
                 var mapRef by remember { mutableStateOf<MapView?>(null) }
+                val lifecycleOwner = LocalLifecycleOwner.current
 
-                DisposableEffect(Unit) {
+                DisposableEffect(lifecycleOwner) {
                     MapTileManager.configureOsmdroid(context)
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> runCatching { mapRef?.onResume() }
+                            Lifecycle.Event.ON_PAUSE -> runCatching { mapRef?.onPause() }
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                        runCatching { mapRef?.onPause() }
                         runCatching { mapRef?.onDetach() }
+                        mapRef = null
                     }
                 }
 
@@ -161,7 +185,21 @@ fun WeatherRadarMapCard(
                         }
                     },
                     update = { map ->
-                        map.controller.setCenter(GeoPoint(latitude, longitude))
+                        val nextState = RadarMapRenderState(
+                            latitude = latitude,
+                            longitude = longitude,
+                            localityName = localityName,
+                            showRadarLayer = showRadarLayer,
+                            radarPath = radarPath
+                        )
+                        val prevState = map.tag as? RadarMapRenderState
+                        if (prevState == nextState) return@AndroidView
+                        map.tag = nextState
+
+                        if (prevState == null || prevState.latitude != latitude || prevState.longitude != longitude) {
+                            map.controller.setCenter(GeoPoint(latitude, longitude))
+                        }
+
                         map.overlays.clear()
 
                         val referenceOverlay = TilesOverlay(
@@ -788,7 +826,7 @@ fun WeatherProUtilitiesSection(
                 val hist = bundle.lastYearHistory
                 if (hist != null) {
                     Text(
-                        text = "Last Year: ${hist.conditionLabel} • High ${hist.highTempCelsius}°C / Low ${hist.lowTempCelsius}°C • Rain ${String.format("%.1f", hist.precipitationSumMm)} mm",
+                        text = "Last Year: ${hist.conditionLabel} • High ${hist.highTempCelsius}°C / Low ${hist.lowTempCelsius}°C • Rain ${String.format(Locale.US, "%.1f", hist.precipitationSumMm)} mm",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )

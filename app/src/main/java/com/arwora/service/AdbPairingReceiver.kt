@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * BroadcastReceiver that intercepts Direct Reply ([RemoteInput]) submissions containing
@@ -28,6 +29,7 @@ class AdbPairingReceiver : BroadcastReceiver() {
         private val HOST_PORT_REGEX = Regex("(?:[\\[(]?([\\w.:-]+)[\\])]?):\\[?(\\d{4,5})\\]?(?!\\d)")
         private val EXPLICIT_PORT_REGEX = Regex("(?i)port\\s*[:=]?\\s*\\[?(\\d{4,5})\\]?(?!\\d)")
         private val STANDALONE_PORT_REGEX = Regex("(?<!\\d)\\[?(\\d{4,5})\\]?(?!\\d)")
+        private val receiverScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         internal var successCancelDelayMs: Long = 1_500L
 
         internal fun extractSixDigitReplyCode(rawInput: CharSequence?): String? {
@@ -149,9 +151,11 @@ class AdbPairingReceiver : BroadcastReceiver() {
                 }
                 if (!dispatchedToService) {
                     val pendingResult = goAsync()
-                    CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                    receiverScope.launch {
                         try {
-                            resolveAndConnectAfterPairing(appContext, pairingPort)
+                            withTimeoutOrNull(8_500L) {
+                                resolveAndConnectAfterPairing(appContext, pairingPort)
+                            }
                         } finally {
                             pendingResult.finish()
                         }
@@ -216,9 +220,11 @@ class AdbPairingReceiver : BroadcastReceiver() {
                 val dispatchedToService = AdbPairingNotificationService.runWorkOnServiceScope { work() }
                 if (!dispatchedToService) {
                     val pendingResult = goAsync()
-                    CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                    receiverScope.launch {
                         try {
-                            work()
+                            withTimeoutOrNull(8_500L) {
+                                work()
+                            }
                         } finally {
                             pendingResult.finish()
                         }

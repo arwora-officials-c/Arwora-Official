@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arwora.service.AdbPairingNotificationService
 import com.arwora.service.AdbPairingNotifier
+import com.arwora.utils.AdbConnectionManager
+import com.arwora.utils.AdbSecureVault
 import com.arwora.utils.NativeAdbConnectionState
 import com.arwora.utils.NativeAdbManager
 import com.arwora.utils.PairingStatus
@@ -132,6 +134,8 @@ fun AdbPairingSheetContent(
     val adbConnectionState by NativeAdbManager.connectionState.collectAsStateWithLifecycle()
     val isSessionForgotten by NativeAdbManager.isSessionForgotten.collectAsStateWithLifecycle()
     val adbStatusMessage by NativeAdbManager.statusMessage.collectAsStateWithLifecycle()
+    val isVaultPaired by AdbConnectionManager.isSecurelyPaired.collectAsStateWithLifecycle()
+    val vaultBadgeText by AdbConnectionManager.statusBadgeText.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var hostInput by rememberSaveable { mutableStateOf(savedHost.ifBlank { "127.0.0.1" }) }
@@ -146,6 +150,16 @@ fun AdbPairingSheetContent(
     }
     LaunchedEffect(discoveredPort) {
         if (discoveredPort != null) portInput = discoveredPort.toString()
+    }
+    LaunchedEffect(Unit) {
+        AdbConnectionManager.refreshStatus(context)
+        if (AdbConnectionManager.shouldSuppressPairingPrompt(context) && !isAdbConnected) {
+            AdbConnectionManager.reconnectImmediately(
+                context = context,
+                force = false,
+                reason = "sheet_auto_resume"
+            )
+        }
     }
     LaunchedEffect(pairingStatus) {
         if (pairingStatus is PairingStatus.Success) {
@@ -268,6 +282,67 @@ fun AdbPairingSheetContent(
             lineHeight = 18.sp,
             modifier = Modifier.testTag("adb_pairing_sheet_description")
         )
+
+        if (isVaultPaired && !isSessionForgotten) {
+            val vaultColor = when (vaultBadgeText) {
+                AdbConnectionManager.STATUS_SECURELY_PAIRED_CONNECTED -> Color(0xFF10B981)
+                AdbConnectionManager.STATUS_TOGGLED_OFF -> Color(0xFFF59E0B)
+                else -> MaterialTheme.colorScheme.primary
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("adb_vault_reconnect_banner"),
+                shape = ArworaDesignTokens.CardShape,
+                colors = CardDefaults.cardColors(containerColor = vaultColor.copy(alpha = 0.08f)),
+                border = BorderStroke(1.dp, vaultColor.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = vaultBadgeText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = vaultColor
+                    )
+                    Text(
+                        text = "RSA keys and cached port are sealed in EncryptedSharedPreferences. No 6-digit re-pairing needed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            SoundEffectManager.playClick()
+                            coroutineScope.launch {
+                                val (ok, msg) = AdbConnectionManager.reconnectImmediately(
+                                    context = context,
+                                    force = true,
+                                    reason = "sheet_vault_reconnect"
+                                )
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                if (ok) onPairingComplete()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("adb_vault_instant_reconnect_button"),
+                        shape = ArworaDesignTokens.PillShape
+                    ) {
+                        Text(
+                            text = if (isAdbConnected) "Connected via Vault" else "Reconnect Silently",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
 
         // Two-mode pill selector: Automatic vs Manual
         Row(

@@ -124,10 +124,13 @@ import com.arwora.ui.components.ArworaDesignTokens
 import com.arwora.ui.components.ArworaPillBadge
 import com.arwora.ui.components.ArworaTonalIconBadge
 import com.arwora.ui.components.GoogleStyleLoadingView
+import com.arwora.utils.AdbConnectionManager
 import com.arwora.utils.AdbShellExecutor
 import com.arwora.utils.NativeAdbManager
 import com.arwora.utils.PrivilegeEngine
 import com.arwora.utils.SoundEffectManager
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppOpsContainerCard(
@@ -186,7 +189,29 @@ fun AppOpsScreen(
 
     var showSortMenu by remember { mutableStateOf(false) }
     var showPairingSheet by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun openConnectOrSilentReconnect() {
+        if (AdbConnectionManager.shouldSuppressPairingPrompt(context)) {
+            coroutineScope.launch {
+                val (ok, msg) = AdbConnectionManager.reconnectImmediately(
+                    context = context,
+                    force = true,
+                    reason = "app_ops_silent_reconnect"
+                )
+                vm.checkAdbStatus()
+                if (ok) {
+                    vm.loadApps()
+                } else if (NativeAdbManager.isSessionForgotten.value) {
+                    showPairingSheet = true
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            showPairingSheet = true
+        }
+    }
 
     LaunchedEffect(initialPackageName) {
         if (!initialPackageName.isNullOrBlank()) {
@@ -404,11 +429,11 @@ fun AppOpsScreen(
                     },
                     onOpenPairingWizard = {
                         SoundEffectManager.playClick()
-                        showPairingSheet = true
+                        openConnectOrSilentReconnect()
                     },
                     onAuthorizeShizuku = {
                         SoundEffectManager.playClick()
-                        vm.requestShizukuAuthorization(onUnavailable = { showPairingSheet = true })
+                        vm.requestShizukuAuthorization(onUnavailable = { openConnectOrSilentReconnect() })
                     }
                 )
             } else {
@@ -418,11 +443,11 @@ fun AppOpsScreen(
                             isShizukuRunning = isShizukuRunning,
                             onOpenPairingWizard = {
                                 SoundEffectManager.playClick()
-                                showPairingSheet = true
+                                openConnectOrSilentReconnect()
                             },
                             onAuthorizeShizuku = {
                                 SoundEffectManager.playClick()
-                                vm.requestShizukuAuthorization(onUnavailable = { showPairingSheet = true })
+                                vm.requestShizukuAuthorization(onUnavailable = { openConnectOrSilentReconnect() })
                             },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )

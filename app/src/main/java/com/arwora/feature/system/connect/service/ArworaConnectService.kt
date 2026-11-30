@@ -1,6 +1,7 @@
 package com.arwora.feature.system.connect.service
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -57,7 +58,7 @@ class ArworaConnectService : Service() {
                     engine.probeAndAutoReconnectDisconnectedPeers()
                 }
                 val connected = engine.peers.value.count { it.connectionState == PeerConnectionState.CONNECTED }
-                startForegroundSafely(buildStatusNotification(connected))
+                updateStatusNotification(buildStatusNotification(connected))
             }
         }
     }
@@ -79,6 +80,17 @@ class ArworaConnectService : Service() {
         serviceScope.cancel()
         ArworaConnectManager.getEngine(applicationContext).stopServerImmediate()
         ArworaConnectManager.syncServiceRunning(false)
+    }
+
+    private fun updateStatusNotification(notification: Notification) {
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null) {
+                nm.notify(NOTIFICATION_ID, notification)
+            } else {
+                startForegroundSafely(notification)
+            }
+        }
     }
 
     private fun startForegroundSafely(notification: Notification) {

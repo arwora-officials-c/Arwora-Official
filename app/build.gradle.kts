@@ -17,8 +17,8 @@ android {
     applicationId = "com.arworahyper.toolkit"
     minSdk = 24
     targetSdk = 35
-    versionCode = 259
-    versionName = "1.73.0"
+    versionCode = 262
+    versionName = "1.76.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -98,6 +98,7 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.constraintlayout)
+  implementation(libs.androidx.dynamicanimation)
   implementation(libs.material)
   implementation(libs.androidx.lifecycle.process)
   implementation(libs.androidx.profileinstaller)

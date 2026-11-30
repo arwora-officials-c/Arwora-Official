@@ -114,6 +114,7 @@ fun SystemDashboardScreen(
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         NativeAdbManager.init(context)
+        AdbConnectionManager.startObserving(context)
         ShizukuBridgeManager.initialize(context, autoRequestIfNeeded = false)
         AdbShellExecutor.init(context)
         com.arwora.utils.AppLockerManager.init(context)
@@ -164,6 +165,8 @@ fun SystemDashboardScreen(
     val isUsbDebuggingEnabled by NativeAdbManager.isUsbDebuggingEnabled.collectAsStateWithLifecycle()
     val isWirelessOnlyEnabled by NativeAdbManager.isWirelessOnlyEnabled.collectAsStateWithLifecycle()
     val isSessionForgotten by NativeAdbManager.isSessionForgotten.collectAsStateWithLifecycle()
+    val isVaultPaired by AdbConnectionManager.isSecurelyPaired.collectAsStateWithLifecycle()
+    val adbVaultStatusBadge by AdbConnectionManager.statusBadgeText.collectAsStateWithLifecycle()
     val activePrivilegeEngine by com.arwora.utils.PrivilegedShellExecutor.activeEngine.collectAsStateWithLifecycle()
     val shizukuUiStatus by ShizukuBridgeManager.connectionStatus.collectAsStateWithLifecycle()
     val shizukuBinderAlive by ShizukuBridge.isBinderAlive.collectAsStateWithLifecycle()
@@ -223,6 +226,7 @@ fun SystemDashboardScreen(
         coroutineScope.launch {
             checkNotificationPermissionStatus()
             NativeAdbManager.refreshConnectionStatus(context)
+            AdbConnectionManager.refreshStatus(context)
             ShizukuBridgeManager.checkShizukuStatus(context)
             AdbShellExecutor.refreshEngineStatus(context)
             hasInspectorOverlayPermission = UiInspectorManager.canDrawOverlays(context)
@@ -320,7 +324,6 @@ fun SystemDashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 16.dp)
                 .testTag("system_dashboard_lazy_column"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -478,6 +481,8 @@ fun SystemDashboardScreen(
                         isUsbDebuggingEnabled = isUsbDebuggingEnabled,
                         isWirelessDebuggingEnabled = isWirelessOnlyEnabled || isAdbConnected,
                         isSessionForgotten = isSessionForgotten,
+                        isPaired = isVaultPaired,
+                        adbStatusBadge = adbVaultStatusBadge,
                         onOpenDeveloperOptions = {
                             SoundEffectManager.playClick()
                             if (!NativeAdbManager.openDeveloperOptions(context)) {
@@ -499,6 +504,7 @@ fun SystemDashboardScreen(
                             SoundEffectManager.playClick()
                             coroutineScope.launch {
                                 val (ok, msg) = NativeAdbManager.toggleWirelessDebugging(context)
+                                AdbConnectionManager.notifyLocalStateChanged(context, "dashboard_toggle")
                                 refreshDashboardStatuses()
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 if (!ok) {
@@ -508,8 +514,24 @@ fun SystemDashboardScreen(
                         },
                         onOpenPairDialog = {
                             SoundEffectManager.playClick()
-                            adbPairingSheetTab = AdbPairingSheetTab.AUTOMATIC
-                            showAdbPairingSheet = true
+                            if (AdbConnectionManager.shouldSuppressPairingPrompt(context)) {
+                                coroutineScope.launch {
+                                    val (ok, msg) = AdbConnectionManager.reconnectImmediately(
+                                        context = context,
+                                        force = true,
+                                        reason = "quick_connect_suppressed_prompt"
+                                    )
+                                    refreshDashboardStatuses()
+                                    if (!ok && NativeAdbManager.isSessionForgotten.value) {
+                                        adbPairingSheetTab = AdbPairingSheetTab.AUTOMATIC
+                                        showAdbPairingSheet = true
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                adbPairingSheetTab = AdbPairingSheetTab.AUTOMATIC
+                                showAdbPairingSheet = true
+                            }
                         },
                         onResetAndPairNewDevice = {
                             SoundEffectManager.playClick()
@@ -1726,16 +1748,17 @@ fun SystemDashboardScreen(
                                 SoundEffectManager.playClick()
                                 showPrivilegeEngineDialog = false
                                 coroutineScope.launch {
+                                    val wasPaired = AdbConnectionManager.shouldSuppressPairingPrompt(context)
                                     val (ok, msg) = WirelessPairingManager.connectUnifiedWirelessAdb(context)
                                     refreshDashboardStatuses()
-                                    if (!ok) {
+                                    if (!ok && (!wasPaired || NativeAdbManager.isSessionForgotten.value)) {
                                         adbPairingSheetTab = AdbPairingSheetTab.AUTOMATIC
                                         showAdbPairingSheet = true
                                     }
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.weight(1f).height(44.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
                             shape = ArworaDesignTokens.PillShape
                         ) {
                             Text("Wireless ADB", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2727,7 +2750,13 @@ internal fun ShizukuDebuggingTogglesCard(
     onToggleWirelessDebugging: () -> Unit,
     onOpenPairDialog: () -> Unit,
     onResetAndPairNewDevice: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPaired: Boolean = false,
+    adbStatusBadge: String = AdbConnectionManager.computeStatusBadgeText(
+        isPaired = isPaired,
+        isConnected = isPaired && isWirelessDebuggingEnabled,
+        isWirelessDebuggingEnabled = isWirelessDebuggingEnabled
+    )
 ) {
     SystemCard(modifier = modifier.testTag("shizuku_debugging_toggles_card")) {
         Column(
@@ -2755,6 +2784,8 @@ internal fun ShizukuDebuggingTogglesCard(
                     Text(
                         text = if (isSessionForgotten) {
                             "Device pairing forgotten or rejected — tap Pair New Device"
+                        } else if (isPaired) {
+                            "Encrypted vault active — auto-connects when Debugging turns ON"
                         } else {
                             "Toggle USB/Wireless Debugging or pair directly"
                         },
@@ -2784,6 +2815,46 @@ internal fun ShizukuDebuggingTogglesCard(
                         softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
+                }
+            }
+
+            if (isPaired || adbStatusBadge == AdbConnectionManager.STATUS_SECURELY_PAIRED_CONNECTED ||
+                adbStatusBadge == AdbConnectionManager.STATUS_TOGGLED_OFF
+            ) {
+                val badgeColor = when (adbStatusBadge) {
+                    AdbConnectionManager.STATUS_SECURELY_PAIRED_CONNECTED -> Color(0xFF10B981)
+                    AdbConnectionManager.STATUS_TOGGLED_OFF -> Color(0xFFF59E0B)
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                Surface(
+                    shape = ArworaDesignTokens.InnerTileShape,
+                    color = badgeColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("adb_vault_status_badge")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(badgeColor)
+                        )
+                        Text(
+                            text = adbStatusBadge,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = badgeColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -2892,7 +2963,7 @@ internal fun ShizukuDebuggingTogglesCard(
                     shape = ArworaDesignTokens.PillShape
                 ) {
                     Text(
-                        text = "Pair with device",
+                        text = if (isPaired && !isSessionForgotten) "Reconnect ADB" else "Pair with device",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

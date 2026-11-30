@@ -35,6 +35,7 @@ import com.arwora.feature.system.connect.model.TrustedPeerRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -186,6 +187,14 @@ class NearChatTransportManager(
         stopBle()
         stopWifiDirect()
         _radarStatus.value = "Nearby radar paused"
+    }
+
+    fun shutdown() {
+        stopDiscovery()
+        blePeersMap.clear()
+        wifiDirectPeersMap.clear()
+        _bleAndDirectPeers.value = emptyList()
+        scope.cancel()
     }
 
     suspend fun connectPeer(peer: NearChatPeer): Result<TrustedPeerRecord?> {
@@ -410,6 +419,8 @@ class NearChatTransportManager(
     }
 
     private fun publishRadioPeers() {
+        val cutoff = System.currentTimeMillis() - BLE_STALE_PEER_TTL_MS
+        blePeersMap.entries.removeIf { it.value.lastSeenMillis < cutoff }
         val merged = ArrayList<NearChatPeer>(blePeersMap.size + wifiDirectPeersMap.size)
         merged.addAll(wifiDirectPeersMap.values)
         merged.addAll(blePeersMap.values)
@@ -422,6 +433,7 @@ class NearChatTransportManager(
 
     companion object {
         private const val TAG = "NearChatTransportMgr"
+        private const val BLE_STALE_PEER_TTL_MS = 60_000L
         val BLE_SERVICE_UUID: UUID = UUID.fromString("0000A7C0-0000-1000-8000-00805F9B34FB")
     }
 }

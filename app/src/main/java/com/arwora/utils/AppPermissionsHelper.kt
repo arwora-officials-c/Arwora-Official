@@ -736,6 +736,16 @@ object AppPermissionsHelper {
         } catch (_: Throwable) {
         }
         try {
+            com.arwora.service.UiInspectorService.stop(context)
+            UiInspectorManager.setServiceActive(false)
+        } catch (_: Throwable) {
+        }
+        try {
+            com.arwora.service.AutoScrollOverlayService.stop(context)
+            AutoVideoScrollManager.setServiceActive(false)
+        } catch (_: Throwable) {
+        }
+        try {
             val stopAutoClickerIntent = Intent(
                 context,
                 com.arwora.service.AutoClickerOverlayService::class.java

@@ -9,6 +9,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -143,7 +144,7 @@ open class FloatingWindowService : Service(), LifecycleOwner, SavedStateRegistry
     private var currentWindowWidthPx: Int = 0
     private var currentWindowHeightPx: Int = 0
 
-    private val serviceJob = Job()
+    private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
@@ -153,6 +154,12 @@ open class FloatingWindowService : Service(), LifecycleOwner, SavedStateRegistry
 
     override fun onCreate() {
         super.onCreate()
+
+        if (!Settings.canDrawOverlays(this)) {
+            isRunning = false
+            stopSelf()
+            return
+        }
 
         synchronized(FloatingWindowService::class.java) {
             if (activeServiceInstance != null && activeServiceInstance != this) {
@@ -173,6 +180,11 @@ open class FloatingWindowService : Service(), LifecycleOwner, SavedStateRegistry
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!Settings.canDrawOverlays(this)) {
+            isRunning = false
+            stopSelf()
+            return START_NOT_STICKY
+        }
         synchronized(FloatingWindowService::class.java) {
             if (rootContainer == null) {
                 setupDualWindowOverlay()
@@ -413,13 +425,12 @@ open class FloatingWindowService : Service(), LifecycleOwner, SavedStateRegistry
                 Gravity.BOTTOM or Gravity.END
             ))
 
-            this.rootContainer = container
-            this.bubbleView = bubble
-            this.windowCardView = windowCard
-            this.resizeHandleView = resizeHandle
-
             try {
                 windowManager.addView(container, params)
+                this.rootContainer = container
+                this.bubbleView = bubble
+                this.windowCardView = windowCard
+                this.resizeHandleView = resizeHandle
             } catch (e: Exception) {
                 e.printStackTrace()
             }

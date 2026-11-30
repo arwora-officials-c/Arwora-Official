@@ -130,6 +130,7 @@ object WirelessPairingManager {
     private val isResolvingPairingMdns = AtomicBoolean(false)
     private val isResolvingConnectMdns = AtomicBoolean(false)
 
+    private val managerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var listeningScope: CoroutineScope? = null
     private var timeoutJob: Job? = null
     private var pairingJob: Job? = null
@@ -330,24 +331,38 @@ object WirelessPairingManager {
     suspend fun connectUnifiedWirelessAdb(context: Context): Pair<Boolean, String> {
         val appContext = context.applicationContext
         val targetHost = NativeAdbManager.connectedHost.value
-            ?: _savedHost.value.ifBlank { "127.0.0.1" }
+            ?: _savedHost.value.ifBlank { AdbSecureVault.LOOPBACK_HOST }
         val targetPort = NativeAdbManager.discoveredPort.value
             ?: _savedConnectPort.value
+            ?: AdbSecureVault.loadSnapshot(appContext).port.takeIf { it in 1024..65535 }
             ?: 0
 
         updateUiState {
-            _lastWifiEventSummary.value = "Scanning mDNS (_adb-tls-connect._tcp) for Wireless Debugging..."
+            _lastWifiEventSummary.value = if (AdbConnectionManager.shouldSuppressPairingPrompt(appContext)) {
+                "Auto-reconnecting using saved vault keys..."
+            } else {
+                "Scanning mDNS (_adb-tls-connect._tcp) for Wireless Debugging..."
+            }
             _status.value = PairingStatus.PairingInProgress(
                 port = targetPort,
                 host = targetHost,
-                stageMessage = "Scanning mDNS (_adb-tls-connect._tcp) & handshaking..."
+                stageMessage = _lastWifiEventSummary.value ?: "Handshaking Wireless ADB..."
             )
         }
 
-        val (ok, msg) = NativeAdbManager.connectWirelessAdb(appContext)
+        val (ok, msg) = if (AdbConnectionManager.shouldSuppressPairingPrompt(appContext)) {
+            AdbConnectionManager.reconnectImmediately(
+                context = appContext,
+                force = true,
+                reason = "unified_connect"
+            )
+        } else {
+            NativeAdbManager.connectWirelessAdb(appContext)
+        }
         if (ok && NativeAdbManager.isAdbReady()) {
             com.arwora.service.AdbConnectionService.startPersistentSession(appContext)
         }
+        AdbConnectionManager.refreshStatus(appContext)
         updateUiState {
             _lastWifiEventSummary.value = msg
             if (ok && NativeAdbManager.isAdbReady()) {
@@ -376,7 +391,7 @@ object WirelessPairingManager {
 
         val appContext = context.applicationContext
         pairingJob?.cancel()
-        pairingJob = CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+        pairingJob = managerScope.launch {
             try {
                 connectUnifiedWirelessAdb(appContext)
             } catch (e: CancellationException) {
@@ -744,7 +759,7 @@ object WirelessPairingManager {
 
         _status.value = PairingStatus.PairingInProgress(port, cleanHost, STAGE_ESTABLISHING_PAIRING)
 
-        pairingJob = CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+        pairingJob = managerScope.launch {
             try {
                 // 1. Internal IAdbManager reflection (Android 11+)
                 if (tryPairViaIAdbManager(cleanCode)) {

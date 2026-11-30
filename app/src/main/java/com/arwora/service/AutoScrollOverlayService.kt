@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -88,6 +89,12 @@ class AutoScrollOverlayService : Service() {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            isRunning = false
+            AutoVideoScrollManager.setServiceActive(false)
+            stopSelf()
+            return
         }
         isRunning = true
         AutoVideoScrollManager.setServiceActive(true)
@@ -271,8 +278,13 @@ class AutoScrollOverlayService : Service() {
             }
         }
 
-        pillContainer = container
         runCatching { windowManager.addView(container, params) }
+            .onSuccess { pillContainer = container }
+            .onFailure {
+                statusDotView = null
+                timerLabelView = null
+                pauseResumeButton = null
+            }
     }
 
     private fun updateFloatingPillUi(paused: Boolean, mode: AutoScrollMode, remainingSec: Int) {
@@ -295,6 +307,9 @@ class AutoScrollOverlayService : Service() {
             runCatching { windowManager.removeView(view) }
             pillContainer = null
         }
+        statusDotView = null
+        timerLabelView = null
+        pauseResumeButton = null
     }
 
     private fun createNotificationChannel() {

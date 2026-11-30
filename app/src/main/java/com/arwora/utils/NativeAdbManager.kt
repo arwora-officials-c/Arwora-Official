@@ -162,10 +162,13 @@ object NativeAdbManager {
         appContext = appCtx
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val creds = EncryptedAdbCredentialStore.loadState(appCtx)
+        val vault = AdbSecureVault.loadSnapshot(appCtx)
 
-        val savedHost = creds.host.takeIf { it.isNotBlank() }
+        val savedHost = vault.host.takeIf { vault.isPaired && it.isNotBlank() }
+            ?: creds.host.takeIf { it.isNotBlank() }
             ?: prefs.getString(KEY_LAST_HOST, null)
-        val savedPort = creds.connectPort.takeIf { it in 1024..65535 }
+        val savedPort = vault.port.takeIf { it in 1024..65535 }
+            ?: creds.connectPort.takeIf { it in 1024..65535 }
             ?: prefs.getInt(KEY_LAST_PORT, -1).takeIf { it in 1024..65535 }
             ?: -1
 
@@ -173,9 +176,10 @@ object NativeAdbManager {
             _connectedHost.value = savedHost
             _connectedPort.value = savedPort
         }
-        _isPaired.value = creds.isPaired
+        _isPaired.value = vault.isPaired || creds.isPaired
         checkWirelessDebuggingState(appCtx)
         refreshConnectionStatus(appCtx)
+        AdbConnectionManager.refreshStatus(appCtx)
     }
 
     fun resolveConnectionState(
@@ -278,8 +282,9 @@ object NativeAdbManager {
         _isWirelessOnlyEnabled.value = wirelessOnlyEnabled
         _isWirelessDebuggingEnabled.value = enabled
         val creds = runCatching { EncryptedAdbCredentialStore.loadState(context) }.getOrNull()
-        if (creds != null) {
-            _isPaired.value = creds.isPaired
+        val vault = runCatching { AdbSecureVault.loadSnapshot(context) }.getOrNull()
+        if (creds != null || vault != null) {
+            _isPaired.value = (vault?.isPaired == true) || (creds?.isPaired == true)
         }
         if (enabled && _requiresDevOptionsGuidance.value) {
             _requiresDevOptionsGuidance.value = false
@@ -387,6 +392,7 @@ object NativeAdbManager {
         appContext = appCtx
         Log.w(TAG, "ADB pairing rejected or forgotten by system ($reason); clearing stale pairing caches.")
         cachedKeyPair = null
+        AdbSecureVault.clearPairingState(appCtx)
         EncryptedAdbCredentialStore.clearPairingCredentials(appCtx)
         appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .remove(KEY_LAST_HOST)
@@ -408,6 +414,7 @@ object NativeAdbManager {
             isConnected = false
         )
         _statusMessage.value = "Device pairing was removed or rejected. Tap Pair New Device to generate a fresh pairing keypair."
+        AdbConnectionManager.refreshStatus(appCtx)
     }
 
     /**
@@ -420,7 +427,7 @@ object NativeAdbManager {
         appContext = appCtx
         com.arwora.service.AdbConnectionService.stop(appCtx)
         cachedKeyPair = null
-        val freshKeyPair = NativeAdbProtocol.resetKeyPair(File(appCtx.filesDir, "adb_keys"))
+        val freshKeyPair = AdbSecureVault.resetKeyPair(appCtx)
         cachedKeyPair = freshKeyPair
         EncryptedAdbCredentialStore.clearPairingCredentials(appCtx)
         appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -443,6 +450,7 @@ object NativeAdbManager {
             isConnected = false
         )
         _statusMessage.value = "Pairing keys regenerated — ready to pair new device."
+        AdbConnectionManager.refreshStatus(appCtx)
         return freshKeyPair
     }
 
@@ -451,6 +459,12 @@ object NativeAdbManager {
         appContext = appCtx
         val keyPair = runCatching { getOrInitKeyPair(appCtx) }.getOrNull()
         val fingerprint = keyPair?.let { EncryptedAdbCredentialStore.computeKeyFingerprint(it) }
+        AdbSecureVault.markPaired(
+            context = appCtx,
+            host = host,
+            pairingPort = pairingPort,
+            keyPair = keyPair
+        )
         EncryptedAdbCredentialStore.markPaired(
             context = appCtx,
             host = host,
@@ -459,6 +473,7 @@ object NativeAdbManager {
         )
         _isPaired.value = true
         _isSessionForgotten.value = false
+        AdbConnectionManager.refreshStatus(appCtx)
     }
 
     fun resolveActiveWifiIdentity(context: Context): Pair<String?, String?> {
@@ -614,6 +629,7 @@ object NativeAdbManager {
                 .edit()
                 .putBoolean(KEY_USER_STOPPED, userInitiated)
                 .apply()
+            AdbSecureVault.setUserStopped(ctx, userInitiated)
             EncryptedAdbCredentialStore.setUserStopped(ctx, userInitiated)
             _connectionState.value = resolveConnectionState(
                 isWifiConnected = isWifiConnected(ctx),
@@ -625,6 +641,7 @@ object NativeAdbManager {
                     ctx.stopService(android.content.Intent(ctx, com.arwora.service.AdbConnectionService::class.java))
                 }
             }
+            AdbConnectionManager.refreshStatus(ctx)
         } else {
             _connectionState.value = NativeAdbConnectionState.DISCONNECTED
         }
@@ -864,37 +881,50 @@ object NativeAdbManager {
         val appCtx = context.applicationContext
         init(appCtx)
         val creds = EncryptedAdbCredentialStore.loadState(appCtx)
-        if (!force && (!creds.isPaired || creds.userStopped)) {
+        val vault = AdbSecureVault.loadSnapshot(appCtx)
+        val isPaired = vault.isPaired || creds.isPaired
+        val userStopped = vault.userStopped || creds.userStopped
+        if (!force && (!isPaired || userStopped)) {
             return@withContext Pair(false, "No active paired ADB session stored for silent reconnect.")
         }
-        if (!isWifiConnected(appCtx) && creds.host != "127.0.0.1") {
+        if (!isWifiConnected(appCtx) && vault.host != "127.0.0.1" && creds.host != "127.0.0.1") {
             refreshConnectionStatus(appCtx)
             return@withContext Pair(false, "Waiting for Wi-Fi connection to resume Wireless ADB.")
         }
 
         val directOk: Pair<Boolean, String>? = connectMutex.withLock {
-            val savedPort = creds.connectPort
-            if (savedPort in 1024..65535) {
+            val savedPort = vault.port.takeIf { it in 1024..65535 } ?: creds.connectPort
+            val sysPort = getSystemWirelessDebugPort(appCtx)
+            val smartPorts = AdbConnectionManager.buildSmartPortCandidates(
+                cachedPort = savedPort,
+                systemPort = sysPort
+            )
+            if (smartPorts.isNotEmpty()) {
+                // Prioritize local loopback 127.0.0.1 first for end-to-end local socket security
                 val candidateHosts = buildList {
-                    if (creds.host.isNotBlank()) add(creds.host)
-                    getLocalWifiIpAddress(appCtx)?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    add("127.0.0.1")
+                    add(AdbSecureVault.LOOPBACK_HOST)
+                    vault.host.takeIf { it.isNotBlank() && it != AdbSecureVault.LOOPBACK_HOST }?.let { add(it) }
+                    creds.host.takeIf { it.isNotBlank() && it != AdbSecureVault.LOOPBACK_HOST }?.let { add(it) }
+                    getLocalWifiIpAddress(appCtx)?.takeIf { it.isNotBlank() && it != AdbSecureVault.LOOPBACK_HOST }?.let { add(it) }
                 }.distinct()
 
                 val keyPair = getOrInitKeyPair(appCtx)
                 var rejectedError: String? = null
-                for (candidateHost in candidateHosts) {
-                    val (ok, detail) = performVerifiedHandshake(candidateHost, savedPort, keyPair)
-                    if (ok) {
-                        markConnected(appCtx, candidateHost, savedPort)
-                        val msg = "Active / Connected ($candidateHost:$savedPort)"
-                        _statusMessage.value = msg
-                        return@withLock Pair(true, msg)
+                for (candidatePort in smartPorts) {
+                    for (candidateHost in candidateHosts) {
+                        val (ok, detail) = performVerifiedHandshake(candidateHost, candidatePort, keyPair)
+                        if (ok) {
+                            markConnected(appCtx, candidateHost, candidatePort)
+                            val msg = "Active / Connected ($candidateHost:$candidatePort)"
+                            _statusMessage.value = msg
+                            return@withLock Pair(true, msg)
+                        }
+                        if (isAuthRejectionError(detail)) {
+                            rejectedError = detail
+                            break
+                        }
                     }
-                    if (isAuthRejectionError(detail)) {
-                        rejectedError = detail
-                        break
-                    }
+                    if (rejectedError != null) break
                 }
                 if (rejectedError != null) {
                     handleForgottenSessionDetected(appCtx, rejectedError)
@@ -907,7 +937,7 @@ object NativeAdbManager {
             return@withContext directOk
         }
 
-        // Saved port rotated or unreachable -> fall back silently to _adb-tls-connect._tcp mDNS re-discovery
+        // Saved port rotated outside ±5 window -> fall back silently to _adb-tls-connect._tcp mDNS re-discovery
         connectWirelessAdb(appCtx, excludePairingPort = creds.pairingPort.takeIf { it in 1024..65535 })
     }
 
@@ -1313,6 +1343,15 @@ object NativeAdbManager {
         return result.toList()
     }
 
+    internal fun onVaultConnected(
+        context: Context,
+        host: String,
+        port: Int,
+        pairingPort: Int? = null
+    ) {
+        markConnected(context, host, port, pairingPort)
+    }
+
     private fun markConnected(
         context: Context,
         host: String,
@@ -1339,6 +1378,14 @@ object NativeAdbManager {
 
         val keyPair = runCatching { getOrInitKeyPair(appCtx) }.getOrNull()
         val fingerprint = keyPair?.let { EncryptedAdbCredentialStore.computeKeyFingerprint(it) }
+        AdbSecureVault.saveConnectionSnapshot(
+            context = appCtx,
+            host = host,
+            port = port,
+            isPaired = true,
+            pairingPort = pairingPort,
+            keyPair = keyPair
+        )
         EncryptedAdbCredentialStore.savePairedSession(
             context = appCtx,
             host = host,
@@ -1353,11 +1400,12 @@ object NativeAdbManager {
             .putInt(KEY_LAST_PORT, port)
             .putBoolean(KEY_USER_STOPPED, false)
             .apply()
+        AdbConnectionManager.refreshStatus(appCtx)
     }
 
     private fun getOrInitKeyPair(context: Context): KeyPair {
         cachedKeyPair?.let { return it }
-        val pair = NativeAdbProtocol.loadOrCreateKeyPair(File(context.filesDir, "adb_keys"))
+        val pair = AdbSecureVault.loadOrCreateKeyPair(context)
         cachedKeyPair = pair
         return pair
     }

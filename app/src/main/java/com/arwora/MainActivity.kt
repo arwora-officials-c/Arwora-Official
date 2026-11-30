@@ -42,8 +42,17 @@ class MainActivity : ComponentActivity() {
             com.arwora.utils.NativeAdbManager.refreshConnectionStatus(appCtx)
             com.arwora.utils.ShizukuBridgeManager.checkShizukuStatus(appCtx)
             com.arwora.utils.AdbShellExecutor.refreshEngineStatus(appCtx)
+            com.arwora.utils.AdbConnectionManager.refreshStatus(appCtx)
             val creds = com.arwora.utils.EncryptedAdbCredentialStore.loadState(appCtx)
-            if (creds.isPaired && !creds.userStopped && !com.arwora.utils.NativeAdbManager.isAdbReady()) {
+            val vault = com.arwora.utils.AdbSecureVault.loadSnapshot(appCtx)
+            val isPaired = vault.isPaired || creds.isPaired
+            val isStopped = vault.userStopped || creds.userStopped
+            if (isPaired && !isStopped && !com.arwora.utils.NativeAdbManager.isAdbReady()) {
+                com.arwora.utils.AdbConnectionManager.reconnectImmediately(
+                    context = appCtx,
+                    force = false,
+                    reason = "main_activity_resume"
+                )
                 com.arwora.service.AdbConnectionService.startPersistentSession(appCtx)
             }
         }
@@ -62,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 val appCtx = applicationContext
                 com.arwora.utils.ShizukuBridge.init(appCtx, autoRequestIfNeeded = true)
                 com.arwora.utils.NativeAdbManager.init(appCtx)
+                com.arwora.utils.AdbConnectionManager.startObserving(appCtx)
                 com.arwora.utils.AdbShellExecutor.init(appCtx)
                 com.arwora.service.WifiAutoPairMonitor.syncWithPreference(appCtx)
             }
@@ -69,6 +79,7 @@ class MainActivity : ComponentActivity() {
         
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        com.arwora.ui.motion.ActivityTransitionHelper.enableHighRefreshRateAndHardwareAcceleration(window)
 
         val app = application as NameGenApplication
         app.warmupAsync()

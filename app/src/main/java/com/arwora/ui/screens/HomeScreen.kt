@@ -73,6 +73,7 @@ import com.arwora.ui.motion.ActivityTransitionHelper
 import com.arwora.ui.navigation.LocalMainTabNavigator
 import com.arwora.ui.navigation.Screen
 import com.arwora.utils.SoundEffectManager
+import java.util.Locale
 
 data class CompactFeature(
     val title: String,
@@ -174,6 +175,19 @@ fun HomeScreen(
     }
 
     var searchQuery by remember { mutableStateOf("") }
+    var lastNavUptimeMs by remember { mutableLongStateOf(0L) }
+    val tabNavigator = LocalMainTabNavigator.current
+    val navigateSafely: (String) -> Unit = { route ->
+        val now = SystemClock.uptimeMillis()
+        if (now - lastNavUptimeMs >= 300L && navController.currentDestination?.route != route) {
+            lastNavUptimeMs = now
+            if (tabNavigator?.invoke(route) != true) {
+                navController.navigate(route) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
 
     val suggestedFeatures = remember(smartSuggestions) {
         val features = mutableListOf<CompactFeature>()
@@ -220,7 +234,6 @@ fun HomeScreen(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val tabNavigator = LocalMainTabNavigator.current
     var homeTimeframe by remember { mutableStateOf(UsageTimeframe.TODAY) }
     var wellbeingSummary by remember { mutableStateOf<WellbeingSummary?>(null) }
     var hasUsagePermission by remember { mutableStateOf(false) }
@@ -258,6 +271,19 @@ fun HomeScreen(
     }
 
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val matchedTools = remember(searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        if (q.isEmpty()) {
+            emptyList()
+        } else {
+            allGlobalTools.filter { tool ->
+                tool.title.lowercase(Locale.US).contains(q) ||
+                    tool.category.lowercase(Locale.US).contains(q) ||
+                    tool.description.lowercase(Locale.US).contains(q) ||
+                    tool.keywords.any { it.lowercase(Locale.US).contains(q) }
+            }
+        }
+    }
     val cardBgColor = ArworaDesignTokens.cardContainerColor()
     val cardShape = ArworaDesignTokens.CardShape
     val cardBorder = ArworaDesignTokens.cardBorder()
@@ -306,7 +332,7 @@ fun HomeScreen(
                             IconButton(
                                 onClick = {
                                     SoundEffectManager.playClick()
-                                    navController.navigate(Screen.ChatHub.route)
+                                    navigateSafely(Screen.ChatHub.route)
                                 },
                                 interactionSource = chatBtnInteraction,
                                 modifier = Modifier
@@ -333,7 +359,7 @@ fun HomeScreen(
                             IconButton(
                                 onClick = {
                                     SoundEffectManager.playClick()
-                                    navController.navigate(Screen.DownloadHistory.route)
+                                    navigateSafely(Screen.DownloadHistory.route)
                                 },
                                 interactionSource = historyBtnInteraction,
                                 modifier = Modifier
@@ -382,7 +408,7 @@ fun HomeScreen(
                         )
                     },
                     onOpenWeatherHub = {
-                        navController.navigate(Screen.WeatherHub.route)
+                        navigateSafely(Screen.WeatherHub.route)
                     }
                 )
             }
@@ -420,7 +446,7 @@ fun HomeScreen(
                     isLoading = isWellbeingLoading,
                     showExtendedTelemetry = false,
                     onCardClick = {
-                        navController.navigate(Screen.AppUsageStats.route)
+                        navigateSafely(Screen.AppUsageStats.route)
                     }
                 )
             }
@@ -436,7 +462,7 @@ fun HomeScreen(
                             .testTag("home_chat_hub_card"),
                         onClick = {
                             SoundEffectManager.playClick()
-                            navController.navigate(Screen.ChatHub.route)
+                            navigateSafely(Screen.ChatHub.route)
                         }
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
@@ -473,7 +499,7 @@ fun HomeScreen(
                                 text = "Open Chat Hub",
                                 onClick = {
                                     SoundEffectManager.playClick()
-                                    navController.navigate(Screen.ChatHub.route)
+                                    navigateSafely(Screen.ChatHub.route)
                                 },
                                 height = 48.dp,
                                 modifier = Modifier.testTag("home_open_chat_hub_btn")
@@ -485,7 +511,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             SoundEffectManager.playClick()
-                            navController.navigate(Screen.AppOps.route)
+                            navigateSafely(Screen.AppOps.route)
                         }
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
@@ -564,13 +590,6 @@ fun HomeScreen(
         }
 
         if (searchQuery.isNotBlank()) {
-            val q = searchQuery.trim().lowercase()
-            val matchedTools = allGlobalTools.filter { tool ->
-                tool.title.lowercase().contains(q) ||
-                tool.category.lowercase().contains(q) ||
-                tool.description.lowercase().contains(q) ||
-                tool.keywords.any { it.lowercase().contains(q) }
-            }
 
             item(key = "home_search_header", contentType = "section_header") {
                 Row(
@@ -638,9 +657,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             SoundEffectManager.playClick()
-                            if (tabNavigator?.invoke(tool.route) != true) {
-                                navController.navigate(tool.route)
-                            }
+                            navigateSafely(tool.route)
                         }
                     ) {
                         Row(
@@ -705,9 +722,7 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(percent = 50))
                                 .clickable {
                                     SoundEffectManager.playClick()
-                                    if (tabNavigator?.invoke(Screen.GenerateDashboard.route) != true) {
-                                        navController.navigate(Screen.GenerateDashboard.route)
-                                    }
+                                    navigateSafely(Screen.GenerateDashboard.route)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
@@ -733,9 +748,7 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     SoundEffectManager.playClick()
-                                    if (tabNavigator?.invoke(feature.route) != true) {
-                                        navController.navigate(feature.route)
-                                    }
+                                    navigateSafely(feature.route)
                                 }
                             ) {
                                 Column(

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import com.arwora.feature.system.htmltoapk.ApkBuildStage
+import com.arwora.feature.system.htmltoapk.ApkSignerHelper
 import com.arwora.feature.system.htmltoapk.AxmlEditor
 import com.arwora.feature.system.htmltoapk.HtmlSourceInput
 import com.arwora.feature.system.htmltoapk.HtmlToApkBuilder
@@ -116,6 +117,11 @@ class HtmlToApkBuilderTest {
         assertEquals("com.test.my_webapp", result.sanitizedPackageName)
         assertEquals(ApkBuildStage.entries, observedStages)
 
+        val sigSummary = ApkSignerHelper.verifyApkSignatures(outputApk)
+        assertTrue("Expected ApkVerifier V1+V2 verification to pass: ${sigSummary.errors}", sigSummary.isVerified)
+        assertTrue("Expected V1 JAR signature", sigSummary.v1Verified)
+        assertTrue("Expected V2 APK Signature Scheme", sigSummary.v2Verified)
+
         ZipFile(outputApk).use { zip ->
             assertNotNull(zip.getEntry("AndroidManifest.xml"))
             assertNotNull(zip.getEntry("classes.dex"))
@@ -225,6 +231,38 @@ class HtmlToApkBuilderTest {
         findSdkBuildTool("apksigner")?.let { apksigner ->
             val (exit, verifyOut) = runToolCommand(apksigner.absolutePath, "verify", "--verbose", outputApk.absolutePath)
             assertEquals("apksigner verify failed:\n$verifyOut", 0, exit)
+        }
+    }
+
+    @Test
+    fun buildsValidApkFromNestedAssetsWwwAndUppercaseIndexHtml() = runTest {
+        val bundleZip = tempFolder.newFile("exported_assets.zip")
+        ZipOutputStream(FileOutputStream(bundleZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("assets/www/Index.html"))
+            zos.write("<html><body><h1>Normalized Entry</h1></body></html>".toByteArray())
+            zos.closeEntry()
+        }
+
+        val outputApk = tempFolder.newFile("NormalizedEntry.apk")
+        val result = HtmlToApkBuilder.buildApkArchive(
+            templateApkBytes = loadTemplateApkBytes(),
+            source = HtmlSourceInput.ZipBundle("exported_assets.zip", bundleZip),
+            iconRawBytes = null,
+            config = HtmlToApkConfig(
+                appName = "Normalized App",
+                packageName = "com.arwora.normalized"
+            ),
+            outputSignedApk = outputApk,
+            workDir = tempFolder.newFolder("work_norm")
+        )
+
+        assertTrue("Build should succeed: ${result.errorMessage}", result.success)
+        val sigSummary = ApkSignerHelper.verifyApkSignatures(outputApk)
+        assertTrue(sigSummary.isVerified && sigSummary.v1Verified && sigSummary.v2Verified)
+        ZipFile(outputApk).use { zip ->
+            val entry = zip.getEntry("assets/www/index.html")
+            assertNotNull("Expected assets/www/index.html entry", entry)
+            assertTrue(zip.getInputStream(entry).readBytes().decodeToString().contains("Normalized Entry"))
         }
     }
 }

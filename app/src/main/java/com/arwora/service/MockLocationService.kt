@@ -17,8 +17,10 @@ import com.arwora.utils.FakeGpsManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * Foreground Service responsible for continuous injection of Mock GPS & Network coordinates.
@@ -26,7 +28,7 @@ import kotlinx.coroutines.launch
  */
 class MockLocationService : Service() {
 
-    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
+    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var monitorJob: Job? = null
     private var isServiceRunning = false
 
@@ -106,15 +108,7 @@ class MockLocationService : Service() {
     }
 
     private fun startMocking(lat: Double, lng: Double, name: String) {
-        val success = FakeGpsManager.startMockLocation(this, lat, lng)
-        if (!success) {
-            stopSelf()
-            return
-        }
-
-        isServiceRunning = true
         val notification = buildNotification(lat, lng, name)
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -124,6 +118,16 @@ class MockLocationService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+
+        val success = FakeGpsManager.startMockLocation(this, lat, lng)
+        if (!success) {
+            isServiceRunning = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+
+        isServiceRunning = true
 
         // Monitor state changes to keep notification & lifecycle in sync
         monitorJob?.cancel()
@@ -166,7 +170,7 @@ class MockLocationService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Fake GPS Active • $name")
-            .setContentText("Lat: %.5f, Lng: %.5f (Broadcasting to OS)".format(lat, lng))
+            .setContentText(String.format(Locale.US, "Lat: %.5f, Lng: %.5f (Broadcasting to OS)", lat, lng))
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingOpen)
             .setOngoing(true)

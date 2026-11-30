@@ -1,6 +1,7 @@
 package com.arwora.ui.components
 
 import android.app.Activity
+import android.os.CancellationSignal
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -55,6 +56,7 @@ fun PinAuthDialog(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSuccessState by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
+    var activeBiometricSignal by remember { mutableStateOf<CancellationSignal?>(null) }
     val shakeOffset = remember { Animatable(0f) }
 
     // Numbers for keypad
@@ -67,25 +69,40 @@ fun PinAuthDialog(
     }
 
     fun triggerBiometric() {
+        if (isSuccessState) return
         val activity = context as? Activity ?: return
         val status = AppLockerManager.checkBiometricStatus(context)
         if (status == BiometricStatus.AVAILABLE) {
-            AppLockerManager.showBiometricPrompt(
+            runCatching { activeBiometricSignal?.cancel() }
+            activeBiometricSignal = AppLockerManager.showBiometricPrompt(
                 activity = activity,
                 title = title,
                 subtitle = subtitle,
                 onSuccess = {
-                    isSuccessState = true
-                    SoundEffectManager.playSuccess()
-                    coroutineScope.launch {
-                        kotlinx.coroutines.delay(350L)
-                        onSuccess()
+                    activeBiometricSignal = null
+                    if (!isSuccessState) {
+                        isSuccessState = true
+                        SoundEffectManager.playSuccess()
+                        coroutineScope.launch {
+                            kotlinx.coroutines.delay(250L)
+                            onSuccess()
+                        }
                     }
                 },
-                onError = {
-                    // Biometric dismissed or requested PIN fallback
+                onError = { err ->
+                    activeBiometricSignal = null
+                    if (err != "PIN_REQUESTED" && err.isNotBlank()) {
+                        errorMessage = err
+                    }
                 }
             )
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { activeBiometricSignal?.cancel() }
+            activeBiometricSignal = null
         }
     }
 

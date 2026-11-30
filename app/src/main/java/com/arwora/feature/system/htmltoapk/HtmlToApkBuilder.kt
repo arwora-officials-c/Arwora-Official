@@ -267,7 +267,10 @@ object HtmlToApkBuilder {
             ZipOutputStream(counter).use { zipOut ->
                 zipOut.setLevel(9)
 
+                val writtenEntries = HashSet<String>()
+
                 // AndroidManifest.xml first
+                writtenEntries.add("AndroidManifest.xml")
                 ApkSignerHelper.writeZipEntry(
                     zipOut = zipOut,
                     counter = counter,
@@ -286,7 +289,8 @@ object HtmlToApkBuilder {
                             name == "AndroidManifest.xml" ||
                             name.startsWith("assets/www/") ||
                             ApkSignerHelper.isMetaInfSignatureEntry(name) ||
-                            customIcons.containsKey(name)
+                            customIcons.containsKey(name) ||
+                            !writtenEntries.add(name)
                         ) {
                             continue
                         }
@@ -303,24 +307,28 @@ object HtmlToApkBuilder {
 
                 // Write custom resized icons
                 customIcons.forEach { (path, pngBytes) ->
-                    ApkSignerHelper.writeZipEntry(
-                        zipOut = zipOut,
-                        counter = counter,
-                        name = path,
-                        data = pngBytes,
-                        storeAligned4 = false
-                    )
+                    if (writtenEntries.add(path)) {
+                        ApkSignerHelper.writeZipEntry(
+                            zipOut = zipOut,
+                            counter = counter,
+                            name = path,
+                            data = pngBytes,
+                            storeAligned4 = false
+                        )
+                    }
                 }
 
                 // Write web bundle assets
                 webAssets.forEach { (assetPath, bytes) ->
-                    ApkSignerHelper.writeZipEntry(
-                        zipOut = zipOut,
-                        counter = counter,
-                        name = assetPath,
-                        data = bytes,
-                        storeAligned4 = false
-                    )
+                    if (writtenEntries.add(assetPath)) {
+                        ApkSignerHelper.writeZipEntry(
+                            zipOut = zipOut,
+                            counter = counter,
+                            name = assetPath,
+                            data = bytes,
+                            storeAligned4 = false
+                        )
+                    }
                 }
             }
 
@@ -387,14 +395,23 @@ object HtmlToApkBuilder {
                     }
                 }
 
-                // Unwrap single enclosing root folder if index.html is directly inside it
-                val normalized = unwrapSingleRootDirIfNeeded(rawMap)
+                // Unwrap single enclosing root folder (or nested assets/www/) if present
+                val strippedPrefixMap = unwrapAssetsWwwPrefixIfNeeded(rawMap)
+                val normalized = unwrapSingleRootDirIfNeeded(strippedPrefixMap)
                 normalized.forEach { (relPath, bytes) ->
-                    result["assets/www/$relPath"] = bytes
+                    val targetRel = if (relPath.equals("index.html", ignoreCase = true)) {
+                        "index.html"
+                    } else {
+                        relPath
+                    }
+                    result["assets/www/$targetRel"] = bytes
                 }
 
                 if (!result.containsKey("assets/www/index.html")) {
-                    val firstHtmlEntry = result.entries.firstOrNull {
+                    val namedIndexEntry = result.entries.firstOrNull {
+                        it.key.substringAfterLast('/').equals("index.html", ignoreCase = true)
+                    }
+                    val firstHtmlEntry = namedIndexEntry ?: result.entries.firstOrNull {
                         val lower = it.key.lowercase()
                         lower.endsWith(".html") || lower.endsWith(".htm")
                     }
@@ -415,8 +432,16 @@ object HtmlToApkBuilder {
         return segments.joinToString("/")
     }
 
+    private fun unwrapAssetsWwwPrefixIfNeeded(entries: Map<String, ByteArray>): Map<String, ByteArray> {
+        val allInsideAssetsWww = entries.isNotEmpty() && entries.keys.all {
+            it.startsWith("assets/www/", ignoreCase = true)
+        }
+        if (!allInsideAssetsWww) return entries
+        return entries.mapKeys { (k, _) -> k.substring("assets/www/".length) }
+    }
+
     private fun unwrapSingleRootDirIfNeeded(entries: Map<String, ByteArray>): Map<String, ByteArray> {
-        if (entries.containsKey("index.html")) return entries
+        if (entries.keys.any { it.equals("index.html", ignoreCase = true) }) return entries
         val firstSegments = entries.keys.mapNotNull { key ->
             val slash = key.indexOf('/')
             if (slash > 0) key.substring(0, slash) else null
@@ -424,7 +449,7 @@ object HtmlToApkBuilder {
         val hasTopLevelFiles = entries.keys.any { !it.contains('/') }
         if (!hasTopLevelFiles && firstSegments.size == 1) {
             val rootPrefix = firstSegments.first() + "/"
-            if (entries.containsKey("${rootPrefix}index.html") ||
+            if (entries.keys.any { it.equals("${rootPrefix}index.html", ignoreCase = true) } ||
                 entries.keys.any { it.lowercase().endsWith(".html") || it.lowercase().endsWith(".htm") }
             ) {
                 return entries.mapKeys { (k, _) -> k.removePrefix(rootPrefix) }

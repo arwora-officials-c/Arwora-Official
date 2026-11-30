@@ -1,5 +1,6 @@
 package com.arwora.feature.home.weather
 
+import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class AdvisoryLevel {
@@ -478,7 +479,7 @@ object WeatherAdvisoryEngine {
                 fertilizerAction = "Delay Sar Dewa (Fertilizer)",
                 rainNext48hMm = rainNext48Mm,
                 maxRainProbNext48h = maxRainProb48,
-                summary = "Significant rainfall (~${String.format("%.1f", rainNext48Mm)} mm, $maxRainProb48% chance) ahead. Rainwater covers moisture; avoid applying fertilizer so nutrients don't wash out.",
+                summary = "Significant rainfall (~${String.format(Locale.US, "%.1f", rainNext48Mm)} mm, $maxRainProb48% chance) ahead. Rainwater covers moisture; avoid applying fertilizer so nutrients don't wash out.",
                 level = AdvisoryLevel.CAUTION
             )
             rainNext48Mm >= 3.0 || maxRainProb48 >= 40 -> FarmingAdvisory(
@@ -525,7 +526,7 @@ object WeatherAdvisoryEngine {
         val lighting = when {
             !current.isDay -> "Floodlights Needed"
             current.conditionType == WeatherConditionType.CLOUDY -> "Overcast Swing Conditions"
-            else -> "Clear Visibility (${String.format("%.0f", current.visibilityKm)} km)"
+            else -> "Clear Visibility (${String.format(Locale.US, "%.0f", current.visibilityKm)} km)"
         }
 
         val verdict = when (level) {

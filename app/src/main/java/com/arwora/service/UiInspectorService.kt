@@ -29,6 +29,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.arwora.MainActivity
 import com.arwora.R
+import com.arwora.ui.motion.applySpringTouchFeedback
 import com.arwora.utils.UiInspectorManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -123,6 +125,12 @@ class UiInspectorService : Service() {
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+        if (!UiInspectorManager.canDrawOverlays(this)) {
+            isRunning = false
+            UiInspectorManager.setServiceActive(false)
+            stopSelf()
+            return
         }
         isRunning = true
         UiInspectorManager.setServiceActive(true)
@@ -301,7 +309,8 @@ class UiInspectorService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -340,6 +349,7 @@ class UiInspectorService : Service() {
         val closeBtn = inflated.findViewById<ImageButton>(R.id.inspector_close_btn)
 
         val copyPkgBtn = inflated.findViewById<ImageButton>(R.id.inspector_copy_pkg_btn)
+        val launchActivityBtn = inflated.findViewById<ImageButton>(R.id.inspector_launch_activity_btn)
         val copyActivityBtn = inflated.findViewById<ImageButton>(R.id.inspector_copy_activity_btn)
         val copyIdBtn = inflated.findViewById<ImageButton>(R.id.inspector_copy_id_btn)
         val copyCoordsBtn = inflated.findViewById<ImageButton>(R.id.inspector_copy_coords_btn)
@@ -380,9 +390,17 @@ class UiInspectorService : Service() {
         minBtn.setColorFilter(softTint)
         closeBtn.setColorFilter(Color.parseColor("#F87171"))
         copyPkgBtn.setColorFilter(Color.parseColor("#A78BFA"))
+        launchActivityBtn?.setColorFilter(Color.parseColor("#10B981"))
         copyActivityBtn.setColorFilter(Color.parseColor("#60A5FA"))
         copyIdBtn.setColorFilter(Color.parseColor("#34D399"))
         copyCoordsBtn.setColorFilter(Color.parseColor("#38BDF8"))
+
+        listOfNotNull(
+            crosshairBtn, boundsBtn, appInfoBtn, historyBtn, pinBtn, opacityBtn,
+            minBtn, closeBtn, copyPkgBtn, launchActivityBtn, copyActivityBtn, copyIdBtn, copyCoordsBtn
+        ).forEach { btn ->
+            btn.applySpringTouchFeedback(pressedScale = 0.90f, enableHaptic = true)
+        }
 
         crosshairBtn.setOnClickListener {
             UiInspectorManager.toggleCrosshairMode()
@@ -449,6 +467,25 @@ class UiInspectorService : Service() {
         copyPkgBtn.setOnClickListener {
             val pkg = UiInspectorManager.currentPackage.value
             copyField("Package Name", pkg)
+        }
+
+        launchActivityBtn?.setOnClickListener {
+            val pkg = UiInspectorManager.currentPackage.value
+            val activity = UiInspectorManager.currentActivity.value
+            if (UiInspectorManager.buildLaunchActivityCommand(pkg, activity) == null) {
+                Toast.makeText(this, "Inspect an active app window first", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            serviceScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    UiInspectorManager.launchActivityViaPrivilegedShell(
+                        context = this@UiInspectorService,
+                        packageName = pkg,
+                        activityName = activity
+                    )
+                }
+                Toast.makeText(this@UiInspectorService, res.message, Toast.LENGTH_SHORT).show()
+            }
         }
 
         copyActivityBtn.setOnClickListener {
@@ -520,8 +557,9 @@ class UiInspectorService : Service() {
             }
         }
 
-        rootView = inflated
         runCatching { windowManager.addView(inflated, params) }
+            .onSuccess { rootView = inflated }
+            .onFailure { removeFloatingOverlay() }
     }
 
     private fun copyField(label: String, value: String) {
@@ -553,8 +591,8 @@ class UiInspectorService : Service() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        canvasOverlayView = canvasView
         runCatching { windowManager.addView(canvasView, params) }
+            .onSuccess { canvasOverlayView = canvasView }
     }
 
     private fun removeCanvasOverlay() {
@@ -620,8 +658,8 @@ class UiInspectorService : Service() {
             }
         }
 
-        crosshairView = reticle
         runCatching { windowManager.addView(reticle, params) }
+            .onSuccess { crosshairView = reticle }
     }
 
     private fun sampleCrosshairTarget(screenX: Int, screenY: Int, force: Boolean) {

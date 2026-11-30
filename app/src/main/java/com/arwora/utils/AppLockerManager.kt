@@ -589,49 +589,63 @@ object AppLockerManager {
         subtitle: String = "Verify identity with fingerprint or face",
         onSuccess: () -> Unit,
         onError: (String) -> Unit
-    ) {
+    ): CancellationSignal? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
+            return try {
+                val callbackDelivered = java.util.concurrent.atomic.AtomicBoolean(false)
+                val cancellationSignal = CancellationSignal()
+
+                fun deliverError(message: String) {
+                    if (callbackDelivered.compareAndSet(false, true)) {
+                        activity.runOnUiThread { onError(message) }
+                    }
+                }
+
                 val prompt = android.hardware.biometrics.BiometricPrompt.Builder(activity)
                     .setTitle(title)
                     .setSubtitle(subtitle)
                     .setDescription("Use biometric sensor to unlock protected feature")
                     .setNegativeButton("Enter PIN", activity.mainExecutor) { _, _ ->
-                        onError("PIN_REQUESTED")
+                        deliverError("PIN_REQUESTED")
                     }
                     .build()
 
-                val cancellationSignal = CancellationSignal()
                 prompt.authenticate(
                     cancellationSignal,
                     activity.mainExecutor,
                     object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
-                            activity.runOnUiThread { onSuccess() }
-                        }
-
-                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                            activity.runOnUiThread {
-                                if (errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
-                                    errorCode == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED ||
-                                    errorCode == 13 /* BIOMETRIC_ERROR_NEGATIVE_BUTTON */) {
-                                    onError("PIN_REQUESTED")
-                                } else {
-                                    onError(errString?.toString() ?: "Biometric error")
-                                }
+                            if (callbackDelivered.compareAndSet(false, true)) {
+                                activity.runOnUiThread { onSuccess() }
                             }
                         }
 
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                            val mapped = when (errorCode) {
+                                android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                                android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED,
+                                13 /* BIOMETRIC_ERROR_NEGATIVE_BUTTON */ -> "PIN_REQUESTED"
+                                android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+                                android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ->
+                                    "Too many biometric attempts. Enter 4-digit PIN."
+                                else -> errString?.toString()?.takeIf { it.isNotBlank() } ?: "Biometric unavailable — enter PIN"
+                            }
+                            deliverError(mapped)
+                        }
+
                         override fun onAuthenticationFailed() {
-                            // Single attempt failed; framework stays active
+                            // Single attempt failed; framework stays active until success or lockout
                         }
                     }
                 )
+                cancellationSignal
             } catch (e: Throwable) {
                 onError(e.localizedMessage ?: "Biometric prompt unavailable")
+                null
             }
         } else {
             onError("PIN_REQUESTED")
+            return null
         }
     }
 

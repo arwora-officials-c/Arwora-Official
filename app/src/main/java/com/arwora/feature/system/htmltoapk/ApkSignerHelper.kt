@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.android.apksig.ApkSigner
+import com.android.apksig.ApkVerifier
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -210,14 +211,53 @@ object ApkSignerHelper {
                 .build()
 
             apkSigner.sign()
-            val success = signedApk.exists() && signedApk.length() > 0L
-            safeLogD(TAG, "Signed APK (V1+V2+V3): success=$success size=${signedApk.length()}")
+            val verified = verifyApkSignatures(signedApk)
+            val success = signedApk.exists() && signedApk.length() > 0L &&
+                verified.isVerified && verified.v1Verified && verified.v2Verified
+            safeLogD(
+                TAG,
+                "Signed APK: success=$success v1=${verified.v1Verified} v2=${verified.v2Verified} v3=${verified.v3Verified} size=${signedApk.length()}"
+            )
             success
         } catch (e: Exception) {
             safeLogE(TAG, "Failed to sign APK", e)
             false
         } finally {
             cleanTemp.delete()
+        }
+    }
+
+    data class ApkVerificationSummary(
+        val isVerified: Boolean,
+        val v1Verified: Boolean,
+        val v2Verified: Boolean,
+        val v3Verified: Boolean,
+        val errors: List<String> = emptyList()
+    )
+
+    fun verifyApkSignatures(apkFile: File): ApkVerificationSummary {
+        return try {
+            val result = ApkVerifier.Builder(apkFile)
+                .setMinCheckedPlatformVersion(21)
+                .build()
+                .verify()
+            val errorStrings = result.allErrors.map { it.toString() }
+            ApkVerificationSummary(
+                isVerified = result.isVerified,
+                v1Verified = result.isVerifiedUsingV1Scheme,
+                v2Verified = result.isVerifiedUsingV2Scheme,
+                v3Verified = result.isVerifiedUsingV3Scheme,
+                errors = errorStrings
+            )
+        } catch (e: Exception) {
+            safeLogE(TAG, "APK verification failed", e)
+            ApkVerificationSummary(
+                isVerified = false,
+                v1Verified = false,
+                v2Verified = false,
+                v3Verified = false,
+                errors = listOf(e.message ?: "APK signature verification failed")
+            )
         }
     }
 

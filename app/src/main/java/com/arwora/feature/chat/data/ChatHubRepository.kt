@@ -91,8 +91,8 @@ class ChatHubRepository private constructor(context: Context) {
         return dao.observeMessagesForThread(threadId).map { list -> list.map { it.toDomain() } }
     }
 
-    suspend fun getOrCreatePeerThread(peer: NearChatPeer): ChatThread {
-        dao.getThreadByPeerDeviceId(peer.id)?.let { return it.toDomain() }
+    suspend fun getOrCreatePeerThread(peer: NearChatPeer): ChatThread = withContext(Dispatchers.IO) {
+        dao.getThreadByPeerDeviceId(peer.id)?.let { return@withContext it.toDomain() }
         val defaults = settings.value
         val thread = ChatThread(
             id = "peer_${peer.id}",
@@ -107,15 +107,15 @@ class ChatHubRepository private constructor(context: Context) {
             e2eeFingerprint = peer.id.takeLast(12).uppercase(Locale.US)
         )
         dao.upsertThread(ChatThreadEntity.fromDomain(thread))
-        return thread
+        thread
     }
 
-    suspend fun createDirectThread(contactName: String, peerDeviceId: String? = null): ChatThread {
+    suspend fun createDirectThread(contactName: String, peerDeviceId: String? = null): ChatThread = withContext(Dispatchers.IO) {
         val cleanName = contactName.trim().ifBlank { "New Contact" }
         val defaults = settings.value
         val id = if (!peerDeviceId.isNullOrBlank()) "peer_$peerDeviceId" else "dm_${UUID.randomUUID()}"
         val existing = dao.getThreadById(id)
-        if (existing != null) return existing.toDomain()
+        if (existing != null) return@withContext existing.toDomain()
         val thread = ChatThread(
             id = id,
             title = cleanName,
@@ -132,10 +132,10 @@ class ChatHubRepository private constructor(context: Context) {
             e2eeFingerprint = UUID.randomUUID().toString().replace("-", "").take(12).uppercase(Locale.US)
         )
         dao.upsertThread(ChatThreadEntity.fromDomain(thread))
-        return thread
+        thread
     }
 
-    suspend fun createGroupThread(groupTitle: String, members: List<String>): ChatThread {
+    suspend fun createGroupThread(groupTitle: String, members: List<String>): ChatThread = withContext(Dispatchers.IO) {
         val cleanTitle = groupTitle.trim().ifBlank { "New Group" }
         val cleanMembers = members.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val defaults = settings.value
@@ -151,15 +151,15 @@ class ChatHubRepository private constructor(context: Context) {
             e2eeFingerprint = UUID.randomUUID().toString().replace("-", "").take(12).uppercase(Locale.US)
         )
         dao.upsertThread(ChatThreadEntity.fromDomain(thread))
-        return thread
+        thread
     }
 
-    suspend fun updateThread(threadId: String, transform: (ChatThread) -> ChatThread) {
-        val existing = dao.getThreadById(threadId)?.toDomain() ?: return
+    suspend fun updateThread(threadId: String, transform: (ChatThread) -> ChatThread) = withContext(Dispatchers.IO) {
+        val existing = dao.getThreadById(threadId)?.toDomain() ?: return@withContext
         dao.upsertThread(ChatThreadEntity.fromDomain(transform(existing)))
     }
 
-    suspend fun deleteThread(threadId: String) {
+    suspend fun deleteThread(threadId: String) = withContext(Dispatchers.IO) {
         val messages = dao.getMessagesForThread(threadId)
         messages.forEach { msg ->
             msg.mediaPathOrUri?.let { path ->
@@ -172,9 +172,9 @@ class ChatHubRepository private constructor(context: Context) {
         dao.deleteThread(threadId)
     }
 
-    suspend fun markThreadOpened(threadId: String) {
+    suspend fun markThreadOpened(threadId: String) = withContext(Dispatchers.IO) {
         dao.clearUnreadCount(threadId)
-        val thread = dao.getThreadById(threadId)?.toDomain() ?: return
+        val thread = dao.getThreadById(threadId)?.toDomain() ?: return@withContext
         val ghostMode = settings.value.ghostModeEnabled
         if (!ghostMode && !thread.peerDeviceId.isNullOrBlank()) {
             val packet = JSONObject().apply {
@@ -186,10 +186,10 @@ class ChatHubRepository private constructor(context: Context) {
         }
     }
 
-    suspend fun sendTypingSignal(threadId: String, isTyping: Boolean) {
-        if (settings.value.ghostModeEnabled) return
-        val thread = dao.getThreadById(threadId)?.toDomain() ?: return
-        val peerId = thread.peerDeviceId ?: return
+    suspend fun sendTypingSignal(threadId: String, isTyping: Boolean) = withContext(Dispatchers.IO) {
+        if (settings.value.ghostModeEnabled) return@withContext
+        val thread = dao.getThreadById(threadId)?.toDomain() ?: return@withContext
+        val peerId = thread.peerDeviceId ?: return@withContext
         val packet = JSONObject().apply {
             put("type", FRAME_TYPING)
             put("threadId", threadId)
@@ -387,9 +387,9 @@ class ChatHubRepository private constructor(context: Context) {
         replyTo: ChatMessage? = null,
         forwardedFrom: String? = null,
         scheduledForMillis: Long? = null
-    ): Result<ChatMessage> {
+    ): Result<ChatMessage> = withContext(Dispatchers.IO) {
         val thread = dao.getThreadById(threadId)?.toDomain()
-            ?: return Result.failure(IllegalArgumentException("Chat thread not found"))
+            ?: return@withContext Result.failure(IllegalArgumentException("Chat thread not found"))
         val now = System.currentTimeMillis()
         val isScheduled = scheduledForMillis != null && scheduledForMillis > now + 1_000L
         val identity = connectEngine.localIdentity.value
@@ -428,17 +428,17 @@ class ChatHubRepository private constructor(context: Context) {
 
         if (isScheduled) {
             ScheduledMessageWorker.enqueue(appContext, msgId, scheduledForMillis!!)
-            return Result.success(message)
+            return@withContext Result.success(message)
         }
 
-        return finalizeImmediateSend(thread, message)
+        finalizeImmediateSend(thread, message)
     }
 
-    suspend fun dispatchScheduledMessageNow(messageId: String): Boolean {
-        val entity = dao.getMessageById(messageId) ?: return false
+    suspend fun dispatchScheduledMessageNow(messageId: String): Boolean = withContext(Dispatchers.IO) {
+        val entity = dao.getMessageById(messageId) ?: return@withContext false
         val msg = entity.toDomain()
-        if (msg.deliveryStatus != MessageDeliveryStatus.SCHEDULED) return false
-        val thread = dao.getThreadById(msg.threadId)?.toDomain() ?: return false
+        if (msg.deliveryStatus != MessageDeliveryStatus.SCHEDULED) return@withContext false
+        val thread = dao.getThreadById(msg.threadId)?.toDomain() ?: return@withContext false
         val now = System.currentTimeMillis()
         val ready = msg.copy(
             deliveryStatus = MessageDeliveryStatus.SENT,
@@ -447,10 +447,10 @@ class ChatHubRepository private constructor(context: Context) {
         )
         dao.upsertMessage(ChatMessageEntity.fromDomain(ready))
         finalizeImmediateSend(thread, ready)
-        return true
+        true
     }
 
-    suspend fun cancelScheduledMessage(messageId: String) {
+    suspend fun cancelScheduledMessage(messageId: String) = withContext(Dispatchers.IO) {
         ScheduledMessageWorker.cancel(appContext, messageId)
         dao.deleteMessageById(messageId)
     }
@@ -480,8 +480,8 @@ class ChatHubRepository private constructor(context: Context) {
         return Result.success(finalMsg)
     }
 
-    suspend fun toggleReaction(threadId: String, messageId: String, emoji: String) {
-        val entity = dao.getMessageById(messageId) ?: return
+    suspend fun toggleReaction(threadId: String, messageId: String, emoji: String) = withContext(Dispatchers.IO) {
+        val entity = dao.getMessageById(messageId) ?: return@withContext
         val msg = entity.toDomain()
         val myId = connectEngine.localIdentity.value.deviceId.ifBlank { "local_self" }
         val mutable = msg.reactions.mapValues { it.value.toMutableSet() }.toMutableMap()
@@ -499,7 +499,7 @@ class ChatHubRepository private constructor(context: Context) {
                 msg.copy(reactions = mutable.mapValues { it.value.toSet() })
             )
         )
-        val thread = dao.getThreadById(threadId)?.toDomain() ?: return
+        val thread = dao.getThreadById(threadId)?.toDomain() ?: return@withContext
         thread.peerDeviceId?.let { peerId ->
             val packet = JSONObject().apply {
                 put("type", FRAME_REACTION)
@@ -512,11 +512,11 @@ class ChatHubRepository private constructor(context: Context) {
         }
     }
 
-    suspend fun editMessage(threadId: String, messageId: String, newText: String): Boolean {
+    suspend fun editMessage(threadId: String, messageId: String, newText: String): Boolean = withContext(Dispatchers.IO) {
         val clean = newText.trim()
-        if (clean.isEmpty()) return false
-        val msg = dao.getMessageById(messageId)?.toDomain() ?: return false
-        if (!msg.isOutgoing || msg.isDeletedForEveryone || msg.type != ChatMessageType.TEXT) return false
+        if (clean.isEmpty()) return@withContext false
+        val msg = dao.getMessageById(messageId)?.toDomain() ?: return@withContext false
+        if (!msg.isOutgoing || msg.isDeletedForEveryone || msg.type != ChatMessageType.TEXT) return@withContext false
         val editedAt = System.currentTimeMillis()
         val updated = msg.copy(text = clean, isEdited = true, editedAtMillis = editedAt)
         dao.upsertMessage(ChatMessageEntity.fromDomain(updated))
@@ -536,14 +536,14 @@ class ChatHubRepository private constructor(context: Context) {
                 )
             }
         }
-        return true
+        true
     }
 
-    suspend fun deleteForEveryone(threadId: String, messageId: String) {
-        val msg = dao.getMessageById(messageId)?.toDomain() ?: return
+    suspend fun deleteForEveryone(threadId: String, messageId: String) = withContext(Dispatchers.IO) {
+        val msg = dao.getMessageById(messageId)?.toDomain() ?: return@withContext
         if (msg.deliveryStatus == MessageDeliveryStatus.SCHEDULED) {
             cancelScheduledMessage(messageId)
-            return
+            return@withContext
         }
         msg.mediaPathOrUri?.let { path ->
             if (path.startsWith(appContext.filesDir.absolutePath) || path.startsWith(appContext.cacheDir.absolutePath)) {
@@ -593,9 +593,9 @@ class ChatHubRepository private constructor(context: Context) {
         )
     }
 
-    suspend fun consumeViewOnceMedia(messageId: String) {
-        val msg = dao.getMessageById(messageId)?.toDomain() ?: return
-        if (!msg.isViewOnce || msg.viewOnceConsumed) return
+    suspend fun consumeViewOnceMedia(messageId: String) = withContext(Dispatchers.IO) {
+        val msg = dao.getMessageById(messageId)?.toDomain() ?: return@withContext
+        if (!msg.isViewOnce || msg.viewOnceConsumed) return@withContext
         msg.mediaPathOrUri?.let { path ->
             if (path.startsWith(appContext.filesDir.absolutePath) || path.startsWith(appContext.cacheDir.absolutePath)) {
                 runCatching { File(path).delete() }
@@ -610,9 +610,9 @@ class ChatHubRepository private constructor(context: Context) {
         dao.upsertMessage(ChatMessageEntity.fromDomain(wiped))
     }
 
-    suspend fun recordScreenshotDetected(threadId: String, actorName: String = "You") {
-        if (!settings.value.screenshotAlertsEnabled) return
-        val thread = dao.getThreadById(threadId)?.toDomain() ?: return
+    suspend fun recordScreenshotDetected(threadId: String, actorName: String = "You") = withContext(Dispatchers.IO) {
+        if (!settings.value.screenshotAlertsEnabled) return@withContext
+        val thread = dao.getThreadById(threadId)?.toDomain() ?: return@withContext
         val alertMsg = ChatMessage(
             id = UUID.randomUUID().toString(),
             threadId = threadId,
@@ -638,12 +638,12 @@ class ChatHubRepository private constructor(context: Context) {
         }
     }
 
-    suspend fun searchGlobalMessages(query: String, includeHidden: Boolean): List<ChatMessage> {
+    suspend fun searchGlobalMessages(query: String, includeHidden: Boolean): List<ChatMessage> = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        if (clean.isEmpty()) return emptyList()
+        if (clean.isEmpty()) return@withContext emptyList()
         val raw = dao.searchMessagesGlobal(clean).map { it.toDomain() }
-        if (includeHidden) return raw
-        return raw.filter { msg -> dao.getThreadById(msg.threadId)?.isHidden == false }
+        if (includeHidden) return@withContext raw
+        raw.filter { msg -> dao.getThreadById(msg.threadId)?.isHidden == false }
     }
 
     private fun compressImageUriForChat(uri: Uri, maxDimension: Int, quality: Int): String? {
@@ -692,7 +692,7 @@ class ChatHubRepository private constructor(context: Context) {
         }.getOrNull()
     }
 
-    suspend fun searchInThread(threadId: String, query: String, dayMillis: Long?): List<ChatMessage> {
+    suspend fun searchInThread(threadId: String, query: String, dayMillis: Long?): List<ChatMessage> = withContext(Dispatchers.IO) {
         val (startMs, endMs) = if (dayMillis != null) {
             val cal = Calendar.getInstance().apply {
                 timeInMillis = dayMillis
@@ -707,7 +707,7 @@ class ChatHubRepository private constructor(context: Context) {
         } else {
             null to null
         }
-        return dao.searchInThread(
+        dao.searchInThread(
             threadId = threadId,
             query = query.trim(),
             startMs = startMs,
@@ -715,11 +715,11 @@ class ChatHubRepository private constructor(context: Context) {
         ).map { it.toDomain() }
     }
 
-    suspend fun applyRetentionPolicy(policy: P2pMessageRetentionPolicy): Int {
+    suspend fun applyRetentionPolicy(policy: P2pMessageRetentionPolicy): Int = withContext(Dispatchers.IO) {
         ArworaConnectManager.setMessageRetentionPolicy(appContext, policy)
-        val ms = policy.retentionMillis ?: return 0
+        val ms = policy.retentionMillis ?: return@withContext 0
         val cutoff = System.currentTimeMillis() - ms
-        return dao.deleteMessagesOlderThan(cutoff)
+        dao.deleteMessagesOlderThan(cutoff)
     }
 
     private suspend fun refreshThreadLastPreview(threadId: String) {

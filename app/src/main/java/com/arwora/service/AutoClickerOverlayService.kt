@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -61,6 +62,12 @@ class AutoClickerOverlayService : Service() {
             startForeground(NOTIFICATION_ID, createNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, createNotification())
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            isRunning = false
+            AutoClickerManager.setOverlayActive(false)
+            stopSelf()
+            return
         }
         isRunning = true
         AutoClickerManager.setOverlayActive(true)
@@ -312,15 +319,16 @@ class AutoClickerOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     params.x = initialX + (event.rawX - initialTouchX).toInt()
                     params.y = initialY + (event.rawY - initialTouchY).toInt()
-                    windowManager.updateViewLayout(container, params)
+                    runCatching { windowManager.updateViewLayout(container, params) }
                     true
                 }
                 else -> false
             }
         }
 
-        controllerView = container
         runCatching { windowManager.addView(container, params) }
+            .onSuccess { controllerView = container }
+            .onFailure { playPauseButton = null }
     }
 
     private fun updatePlayPauseButton(clicking: Boolean) {
@@ -337,11 +345,10 @@ class AutoClickerOverlayService : Service() {
 
     private fun removeFloatingController() {
         controllerView?.let {
-            try {
-                windowManager.removeView(it)
-            } catch (e: Exception) {}
+            runCatching { windowManager.removeView(it) }
             controllerView = null
         }
+        playPauseButton = null
     }
 
     // ==================== FLOATING TARGET VIEWS ====================
@@ -441,7 +448,7 @@ class AutoClickerOverlayService : Service() {
                         MotionEvent.ACTION_MOVE -> {
                             params.x = initialX + (event.rawX - initialTouchX).toInt()
                             params.y = initialY + (event.rawY - initialTouchY).toInt()
-                            windowManager.updateViewLayout(frame, params)
+                            runCatching { windowManager.updateViewLayout(frame, params) }
                             // Center coordinates
                             val centerX = params.x + sizePx / 2f
                             val centerY = params.y + sizePx / 2f
@@ -452,8 +459,8 @@ class AutoClickerOverlayService : Service() {
                     }
                 }
 
-                targetViews[target.id] = frame
                 runCatching { windowManager.addView(frame, params) }
+                    .onSuccess { targetViews[target.id] = frame }
             }
         }
     }
@@ -521,7 +528,7 @@ class AutoClickerOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     startParams.x = sInitX + (event.rawX - sTouchX).toInt()
                     startParams.y = sInitY + (event.rawY - sTouchY).toInt()
-                    windowManager.updateViewLayout(startFrame, startParams)
+                    runCatching { windowManager.updateViewLayout(startFrame, startParams) }
                     val sX = startParams.x + sizePx / 2f
                     val sY = startParams.y + sizePx / 2f
                     AutoClickerManager.updateSwipe(sX, sY, AutoClickerManager.swipe.value.endX, AutoClickerManager.swipe.value.endY)
@@ -571,7 +578,7 @@ class AutoClickerOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     endParams.x = eInitX + (event.rawX - eTouchX).toInt()
                     endParams.y = eInitY + (event.rawY - eTouchY).toInt()
-                    windowManager.updateViewLayout(endFrame, endParams)
+                    runCatching { windowManager.updateViewLayout(endFrame, endParams) }
                     val eX = endParams.x + sizePx / 2f
                     val eY = endParams.y + sizePx / 2f
                     AutoClickerManager.updateSwipe(AutoClickerManager.swipe.value.startX, AutoClickerManager.swipe.value.startY, eX, eY)
@@ -581,10 +588,10 @@ class AutoClickerOverlayService : Service() {
             }
         }
 
-        swipeStartView = startFrame
-        swipeEndView = endFrame
-        windowManager.addView(startFrame, startParams)
-        windowManager.addView(endFrame, endParams)
+        runCatching { windowManager.addView(startFrame, startParams) }
+            .onSuccess { swipeStartView = startFrame }
+        runCatching { windowManager.addView(endFrame, endParams) }
+            .onSuccess { swipeEndView = endFrame }
     }
 
     private fun removeSwipeViews() {

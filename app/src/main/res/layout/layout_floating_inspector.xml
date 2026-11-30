@@ -267,6 +267,16 @@
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/inspector_launch_activity_btn"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Launch inspected activity via Shizuku or ADB"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_inspector_launch" />
+
+            <ImageButton
                 android:id="@+id/inspector_copy_activity_btn"
                 android:layout_width="32dp"
                 android:layout_height="32dp"

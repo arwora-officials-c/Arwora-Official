@@ -62,8 +62,16 @@ class DynamicAnimationSuiteTest {
             "Expected android:largeHeap=\"true\" in AndroidManifest.xml",
             (flags and ApplicationInfo.FLAG_LARGE_HEAP) != 0
         )
-        assertEquals(259, BuildConfig.VERSION_CODE)
-        assertEquals("1.73.0", BuildConfig.VERSION_NAME)
+        assertEquals(262, BuildConfig.VERSION_CODE)
+        assertEquals("1.76.0", BuildConfig.VERSION_NAME)
+
+        val animController = Robolectric.buildActivity(AnimationSettingsActivity::class.java).create()
+        val activity = animController.get()
+        ActivityTransitionHelper.enableHighRefreshRateAndHardwareAcceleration(activity.window)
+        assertTrue(
+            (activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) != 0
+        )
+        animController.destroy()
     }
 
     @Test

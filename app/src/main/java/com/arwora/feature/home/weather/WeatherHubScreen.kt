@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import com.arwora.ui.components.ArworaTonalIconBadge
 import com.arwora.ui.components.WeatherHubShimmerSkeleton
 import com.arwora.ui.screens.AnimatedListItem
 import com.arwora.utils.SoundEffectManager
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val WeatherModuleTabs = listOf(
@@ -107,7 +109,7 @@ fun WeatherHubScreen(
     val isSearching by proViewModel.isSearchingCity.collectAsStateWithLifecycle()
     val isSpeaking by proViewModel.isSpeaking.collectAsStateWithLifecycle()
 
-    var selectedModuleIndex by remember { mutableIntStateOf(0) }
+    var selectedModuleIndex by rememberSaveable { mutableIntStateOf(0) }
     var showCitySearchDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(proViewModel) {
@@ -487,8 +489,8 @@ private fun ProCoreMetricsGrid(current: WeatherSnapshot) {
         Triple("UV Index", "${current.uvIndex.roundToInt()}", Icons.Default.WbSunny),
         Triple("Pressure", "${current.pressureHpa} hPa", Icons.Default.Compress),
         Triple("Dew Point", "${current.dewPointCelsius}°C", Icons.Default.WaterDrop),
-        Triple("Visibility", "${String.format("%.1f", current.visibilityKm)} km", Icons.Default.Visibility),
-        Triple("Rain Now", "${String.format("%.1f", current.precipitationMm)} mm", Icons.Default.WaterDrop)
+        Triple("Visibility", "${String.format(Locale.US, "%.1f", current.visibilityKm)} km", Icons.Default.Visibility),
+        Triple("Rain Now", "${String.format(Locale.US, "%.1f", current.precipitationMm)} mm", Icons.Default.WaterDrop)
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -659,7 +661,7 @@ private fun HourlyForecastCurveCard(hourly: List<HourlyWeatherPoint>) {
 
 @Composable
 private fun ExtendedForecastCard(daily14: List<DailyWeatherPoint>) {
-    var rangeTabIndex by remember { mutableIntStateOf(0) }
+    var rangeTabIndex by rememberSaveable { mutableIntStateOf(0) }
     val shownDays = if (rangeTabIndex == 0) daily14.take(7) else daily14.take(14)
 
     Card(
